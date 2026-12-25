@@ -37,28 +37,17 @@ class QuoteWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_REFRESH_QUOTE -> {
-                val repo = QuoteRepository(context)
-                if (!repo.isPinnedMode()) {
-                    repo.pickNextRandomQuote()
-                }
-                updateAllWidgets(context)
+        if (intent.action == ACTION_REFRESH_QUOTE) {
+            val repo = QuoteRepository(context)
+            if (!repo.isPinnedMode()) {
+                repo.pickNextRandomQuote()
             }
-
-            ACTION_UNDO_QUOTE -> {
-                val repo = QuoteRepository(context)
-                if (!repo.isPinnedMode()) {
-                    repo.goToPreviousQuote()
-                }
-                updateAllWidgets(context)
-            }
+            updateAllWidgets(context)
         }
     }
 
     companion object {
         const val ACTION_REFRESH_QUOTE = "com.example.motionpro.ACTION_REFRESH_QUOTE"
-        const val ACTION_UNDO_QUOTE = "com.example.motionpro.ACTION_UNDO_QUOTE"
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -83,17 +72,12 @@ class QuoteWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.tvWidgetQuote, repo.getPinnedText())
                 views.setTextViewText(R.id.tvWidgetAuthor, "— Đã ghim")
                 views.setViewVisibility(R.id.btnWidgetRefresh, View.GONE)
-                views.setViewVisibility(R.id.btnWidgetUndo, View.GONE)
             } else {
                 val quote = repo.getCurrentQuote()
                 views.setTextViewText(R.id.tvWidgetQuote, quote.text)
                 val authorText = if (quote.author.isNotEmpty()) "— ${quote.author}" else ""
                 views.setTextViewText(R.id.tvWidgetAuthor, authorText)
                 views.setViewVisibility(R.id.btnWidgetRefresh, View.VISIBLE)
-                views.setViewVisibility(
-                    R.id.btnWidgetUndo,
-                    if (repo.canGoBack()) View.VISIBLE else View.GONE
-                )
             }
 
             // 2. Xử lý ảnh cá nhân (Background / Thumbnail / None)
@@ -140,19 +124,7 @@ class QuoteWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.btnWidgetRefresh, refreshPendingIntent)
 
-            // 4. Gắn sự kiện bấm nút Undo (Quay lại câu trước)
-            val undoIntent = Intent(context, QuoteWidgetProvider::class.java).apply {
-                action = ACTION_UNDO_QUOTE
-            }
-            val undoPendingIntent = PendingIntent.getBroadcast(
-                context,
-                2,
-                undoIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.btnWidgetUndo, undoPendingIntent)
-
-            // 5. Bấm vào phần chữ để mở ứng dụng
+            // 4. Bấm vào phần chữ để mở ứng dụng
             val openAppIntent = Intent(context, MainActivity::class.java)
             val openAppPendingIntent = PendingIntent.getActivity(
                 context,

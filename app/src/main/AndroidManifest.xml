@@ -32,7 +32,6 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.motionpro.ACTION_REFRESH_QUOTE" />
-                <action android:name="com.example.motionpro.ACTION_UNDO_QUOTE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

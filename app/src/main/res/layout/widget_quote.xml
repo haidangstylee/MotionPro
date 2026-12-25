@@ -22,7 +22,7 @@
         android:visibility="gone"
         android:contentDescription="Lớp phủ tối" />
 
-    <!-- Nội dung chính -->
+    <!-- Nội dung chính (tự giãn toàn chiều ngang) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -40,7 +40,7 @@
             android:visibility="gone"
             android:contentDescription="Ảnh thu nhỏ" />
 
-        <!-- Phần chữ câu nói & tác giả -->
+        <!-- Phần chữ câu nói & hàng tác giả + nút đổi câu -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -55,40 +55,38 @@
                 android:textColor="#FFFFFF"
                 android:textSize="22.5sp"
                 android:textStyle="bold"
-                android:maxLines="4"
+                android:maxLines="6"
                 android:ellipsize="end" />
 
-            <TextView
-                android:id="@+id/tvWidgetAuthor"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="— Tục ngữ Việt Nam"
-                android:textColor="#CCFFFFFF"
-                android:textSize="18sp"
-                android:maxLines="1"
-                android:ellipsize="end" />
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvWidgetAuthor"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="— Tục ngữ Việt Nam"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="18sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <!-- Nút chạm đổi câu tức thì (đặt cạnh tác giả, làm mờ tối đa) -->
+                <ImageView
+                    android:id="@+id/btnWidgetRefresh"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="8dp"
+                    android:alpha="0.15"
+                    android:padding="4dp"
+                    android:src="@android:drawable/ic_menu_rotate"
+                    android:contentDescription="Đổi câu khác" />
+            </LinearLayout>
         </LinearLayout>
-
-        <!-- Nút quay lại câu trước (Undo) -->
-        <ImageView
-            android:id="@+id/btnWidgetUndo"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="6dp"
-            android:padding="6dp"
-            android:src="@drawable/ic_undo"
-            android:visibility="gone"
-            android:contentDescription="Quay lại câu trước" />
-
-        <!-- Nút chạm đổi câu tức thì -->
-        <ImageView
-            android:id="@+id/btnWidgetRefresh"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="4dp"
-            android:padding="6dp"
-            android:src="@android:drawable/ic_menu_rotate"
-            android:contentDescription="Đổi câu khác" />
     </LinearLayout>
 </FrameLayout>

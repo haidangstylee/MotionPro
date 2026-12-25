@@ -11,7 +11,6 @@ class QuoteRepository(private val context: Context) {
 
     companion object {
         const val KEY_CURRENT_QUOTE_ID = "current_quote_id"
-        const val KEY_QUOTE_HISTORY = "quote_history_json"
         const val KEY_SEEN_QUOTE_IDS = "seen_quote_ids"
         const val KEY_FAVORITES = "favorite_ids"
         const val KEY_CUSTOM_QUOTES = "custom_quotes_json"
@@ -31,7 +30,6 @@ class QuoteRepository(private val context: Context) {
         const val KEY_DAILY_NOTIF_MINUTE = "daily_notif_minute"
         const val KEY_LIBRARY_SORT_MODE = "library_sort_mode" // "newest", "oldest", "alpha_asc", "alpha_desc"
 
-        const val MAX_HISTORY_SIZE = 10
         val ALLOWED_REFRESH_MINUTES = setOf(30, 60, 180, 1440)
         val DEFAULT_CATEGORIES = setOf("ca_dao", "ky_luat", "khac_ky", "hoc_tap", "ban_linh", "english", "custom")
     }
@@ -120,10 +118,6 @@ class QuoteRepository(private val context: Context) {
         if (favs.remove(id)) {
             prefs.edit().putStringSet(KEY_FAVORITES, favs).apply()
         }
-        val history = getQuoteHistory()
-        if (history.removeAll { it == id }) {
-            saveQuoteHistory(history)
-        }
         val seen = getSeenQuoteIds()
         if (seen.remove(id)) {
             saveSeenQuoteIds(seen)
@@ -168,13 +162,10 @@ class QuoteRepository(private val context: Context) {
         return list.first()
     }
 
-    // Đưa một câu cụ thể lên Widget (có lưu lịch sử Undo & đánh dấu đã xem)
+    // Đưa một câu cụ thể lên Widget (đánh dấu đã xem trong vòng Smart Shuffle)
     fun setCurrentQuote(id: String): Quote? {
         val target = getAllQuotes().find { it.id == id } ?: return null
         val previousId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
-        if (previousId != id) {
-            pushToHistory(previousId)
-        }
         val seen = getSeenQuoteIds()
         if (previousId.isNotEmpty() && previousId != "fallback") seen.add(previousId)
         seen.add(id)
@@ -197,12 +188,11 @@ class QuoteRepository(private val context: Context) {
         }
         val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
         val next = drawNextUnseenQuote(list, currentId)
-        pushToHistory(currentId)
         prefs.edit().putString(KEY_CURRENT_QUOTE_ID, next.id).apply()
         return next
     }
 
-    // Chọn câu thông minh cho thông báo mỗi sáng (không làm thay đổi câu hiện tại / lịch sử Undo Widget)
+    // Chọn câu thông minh cho thông báo mỗi sáng (không làm thay đổi câu hiện tại trên Widget)
     fun pickNextNotificationQuote(): Quote {
         val list = getFilteredQuotes()
         if (list.isEmpty()) return getCurrentQuote()
@@ -240,66 +230,6 @@ class QuoteRepository(private val context: Context) {
 
     private fun saveSeenQuoteIds(seen: Set<String>) {
         prefs.edit().putStringSet(KEY_SEEN_QUOTE_IDS, seen.toSet()).apply()
-    }
-
-    // Lịch sử Undo (tối đa 10 câu gần nhất)
-    private fun getQuoteHistory(): MutableList<String> {
-        val list = mutableListOf<String>()
-        val raw = prefs.getString(KEY_QUOTE_HISTORY, "[]") ?: "[]"
-        try {
-            val jsonArray = JSONArray(raw)
-            for (i in 0 until jsonArray.length()) {
-                val id = jsonArray.optString(i)
-                if (id.isNotEmpty()) list.add(id)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return list
-    }
-
-    private fun saveQuoteHistory(history: List<String>) {
-        val trimmed = history.takeLast(MAX_HISTORY_SIZE)
-        val jsonArray = JSONArray()
-        for (id in trimmed) {
-            jsonArray.put(id)
-        }
-        prefs.edit().putString(KEY_QUOTE_HISTORY, jsonArray.toString()).apply()
-    }
-
-    private fun pushToHistory(quoteId: String) {
-        if (quoteId.isEmpty() || quoteId == "fallback") return
-        val history = getQuoteHistory()
-        if (history.lastOrNull() == quoteId) return
-        history.add(quoteId)
-        saveQuoteHistory(history)
-    }
-
-    fun canGoBack(): Boolean {
-        val history = getQuoteHistory()
-        if (history.isEmpty()) return false
-        val validIds = getAllQuotes().map { it.id }.toSet()
-        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
-        return history.any { it in validIds && it != currentId }
-    }
-
-    fun goToPreviousQuote(): Quote? {
-        val history = getQuoteHistory()
-        if (history.isEmpty()) return null
-        val allMap = getAllQuotes().associateBy { it.id }
-        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
-
-        while (history.isNotEmpty()) {
-            val prevId = history.removeAt(history.lastIndex)
-            val prevQuote = allMap[prevId]
-            if (prevQuote != null && prevId != currentId) {
-                saveQuoteHistory(history)
-                prefs.edit().putString(KEY_CURRENT_QUOTE_ID, prevId).apply()
-                return prevQuote
-            }
-        }
-        saveQuoteHistory(history)
-        return null
     }
 
     // Quản lý yêu thích

@@ -228,7 +228,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Đồng bộ lại khi người dùng quay về app sau khi bấm Refresh / Undo trên Widget
+        // Đồng bộ lại khi người dùng quay về app sau khi đổi câu trên Widget
         displayQuote(repo.getCurrentQuote())
         updateCounts()
         refreshLibraryData()
