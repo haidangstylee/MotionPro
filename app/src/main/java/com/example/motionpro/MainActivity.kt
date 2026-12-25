@@ -781,10 +781,12 @@ class MainActivity : AppCompatActivity() {
 
         val hasImage = hasValidWidgetImage()
         btnRemoveImage.isEnabled = hasImage
-        tvImageStatus.text = if (hasImage) {
-            "Đã lưu ảnh riêng (đã nén nhẹ cho Widget)"
+        if (hasImage) {
+            tvImageStatus.text = ""
+            tvImageStatus.visibility = View.GONE
         } else {
-            "Chưa chọn ảnh"
+            tvImageStatus.text = "Chưa chọn ảnh"
+            tvImageStatus.visibility = View.VISIBLE
         }
 
         reloadPreviewBitmap()
@@ -985,6 +987,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun savePickedImage(uri: Uri) {
         btnPickImage.isEnabled = false
+        tvImageStatus.visibility = View.VISIBLE
         tvImageStatus.text = "Đang tối ưu ảnh cho Widget..."
 
         lifecycleScope.launch {
