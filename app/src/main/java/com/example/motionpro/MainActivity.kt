@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.text.Collator
 import java.util.Locale
 import kotlin.math.max
 
@@ -107,10 +108,21 @@ class MainActivity : AppCompatActivity() {
     // Tab 2: Library & backup views
     private lateinit var tvLibraryCount: TextView
     private lateinit var etSearchQuotes: TextInputEditText
+    private lateinit var chipGroupSort: ChipGroup
     private lateinit var btnBackupJson: MaterialButton
     private lateinit var btnRestoreJson: MaterialButton
     private lateinit var rvAllQuotes: RecyclerView
     private lateinit var libraryAdapter: QuoteListAdapter
+
+    private val sortChipToMode = mapOf(
+        R.id.chipSortNewest to "newest",
+        R.id.chipSortOldest to "oldest",
+        R.id.chipSortAZ to "alpha_asc",
+        R.id.chipSortZA to "alpha_desc"
+    )
+    private val viCollator: Collator = Collator.getInstance(Locale.forLanguageTag("vi-VN")).apply {
+        strength = Collator.PRIMARY
+    }
 
     private var currentQuote: Quote? = null
     private var previewBitmap: Bitmap? = null
@@ -281,6 +293,7 @@ class MainActivity : AppCompatActivity() {
 
         tvLibraryCount = findViewById(R.id.tvLibraryCount)
         etSearchQuotes = findViewById(R.id.etSearchQuotes)
+        chipGroupSort = findViewById(R.id.chipGroupSort)
         btnBackupJson = findViewById(R.id.btnBackupJson)
         btnRestoreJson = findViewById(R.id.btnRestoreJson)
         rvAllQuotes = findViewById(R.id.rvAllQuotes)
@@ -571,9 +584,18 @@ class MainActivity : AppCompatActivity() {
             ).show()
         }
 
-        // TAB 2: Tìm kiếm & Sao lưu / Khôi phục JSON
+        // TAB 2: Tìm kiếm, sắp xếp & Sao lưu / Khôi phục JSON
         etSearchQuotes.doAfterTextChanged { editable ->
             filterLibraryList(editable?.toString().orEmpty())
+        }
+
+        chipGroupSort.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (isUpdatingUi) return@setOnCheckedStateChangeListener
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val mode = sortChipToMode[checkedId] ?: return@setOnCheckedStateChangeListener
+            repo.setLibrarySortMode(mode)
+            filterLibraryList(etSearchQuotes.text?.toString().orEmpty())
+            rvAllQuotes.scrollToPosition(0)
         }
 
         btnBackupJson.setOnClickListener {
@@ -602,6 +624,10 @@ class MainActivity : AppCompatActivity() {
 
         switchDailyNotif.isChecked = repo.isDailyNotifEnabled()
         btnPickNotifTime.text = formatTime(repo.getDailyNotifHour(), repo.getDailyNotifMinute())
+
+        val sortMode = repo.getLibrarySortMode()
+        val sortChipId = sortChipToMode.entries.find { it.value == sortMode }?.key ?: R.id.chipSortNewest
+        chipGroupSort.check(sortChipId)
         isUpdatingUi = false
 
         displayQuote(repo.getCurrentQuote())
@@ -626,11 +652,17 @@ class MainActivity : AppCompatActivity() {
                     (categoryLabels[quote.category]?.lowercase(Locale.getDefault())?.contains(trimmed) == true)
             }
         }
-        libraryAdapter.submitList(filtered)
+        val sorted = when (repo.getLibrarySortMode()) {
+            "oldest" -> filtered.sortedWith(compareBy<Quote> { it.isCustom }.thenBy { it.createdAt })
+            "alpha_asc" -> filtered.sortedWith { a, b -> viCollator.compare(a.text, b.text) }
+            "alpha_desc" -> filtered.sortedWith { a, b -> viCollator.compare(b.text, a.text) }
+            else -> filtered.sortedWith(compareByDescending<Quote> { it.isCustom }.thenByDescending { it.createdAt })
+        }
+        libraryAdapter.submitList(sorted)
         tvLibraryCount.text = if (trimmed.isEmpty()) {
             "Tổng cộng ${allLibraryQuotes.size} câu (chạm vào câu để chọn thao tác)"
         } else {
-            "Hiển thị ${filtered.size} / ${allLibraryQuotes.size} câu"
+            "Hiển thị ${sorted.size} / ${allLibraryQuotes.size} câu"
         }
     }
 

@@ -29,6 +29,7 @@ class QuoteRepository(private val context: Context) {
         const val KEY_DAILY_NOTIF_ENABLED = "daily_notif_enabled"
         const val KEY_DAILY_NOTIF_HOUR = "daily_notif_hour"
         const val KEY_DAILY_NOTIF_MINUTE = "daily_notif_minute"
+        const val KEY_LIBRARY_SORT_MODE = "library_sort_mode" // "newest", "oldest", "alpha_asc", "alpha_desc"
 
         const val MAX_HISTORY_SIZE = 10
         val ALLOWED_REFRESH_MINUTES = setOf(30, 60, 180, 1440)
@@ -67,13 +68,16 @@ class QuoteRepository(private val context: Context) {
             val jsonArray = JSONArray(raw)
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
+                val id = obj.getString("id")
+                val fallbackCreatedAt = parseTimestampFromCustomId(id)
                 list.add(
                     Quote(
-                        id = obj.getString("id"),
+                        id = id,
                         text = obj.getString("text"),
                         author = obj.optString("author", "Bản thân"),
                         category = "custom",
-                        isCustom = true
+                        isCustom = true,
+                        createdAt = obj.optLong("created_at", fallbackCreatedAt)
                     )
                 )
             }
@@ -83,18 +87,26 @@ class QuoteRepository(private val context: Context) {
         return list
     }
 
+    private fun parseTimestampFromCustomId(id: String): Long {
+        if (!id.startsWith("custom_")) return 0L
+        val parts = id.removePrefix("custom_").split("_")
+        return parts.firstOrNull()?.toLongOrNull() ?: 0L
+    }
+
     // Lấy toàn bộ câu (câu tự thêm đứng trước để dễ thấy)
     fun getAllQuotes(): List<Quote> = getCustomQuotes() + getBuiltInQuotes()
 
     // Thêm câu mới của bản thân
     fun addCustomQuote(text: String, author: String = "Bản thân") {
         val list = getCustomQuotes()
+        val now = System.currentTimeMillis()
         val newQuote = Quote(
-            id = "custom_${System.currentTimeMillis()}",
+            id = "custom_$now",
             text = text.trim(),
             author = author.trim().ifEmpty { "Bản thân" },
             category = "custom",
-            isCustom = true
+            isCustom = true,
+            createdAt = now
         )
         list.add(0, newQuote)
         saveCustomQuotes(list)
@@ -125,6 +137,7 @@ class QuoteRepository(private val context: Context) {
                 put("id", q.id)
                 put("text", q.text)
                 put("author", q.author)
+                put("created_at", q.createdAt)
             }
             jsonArray.put(obj)
         }
@@ -331,6 +344,7 @@ class QuoteRepository(private val context: Context) {
                         put("id", q.id)
                         put("text", q.text)
                         put("author", q.author)
+                        put("created_at", q.createdAt)
                     }
                 )
             }
@@ -367,6 +381,10 @@ class QuoteRepository(private val context: Context) {
                 } else {
                     "custom_${System.currentTimeMillis()}_$i"
                 }
+                val createdAt = obj.optLong("created_at", 0L).let {
+                    if (it > 0L) it else parseTimestampFromCustomId(id).takeIf { ts -> ts > 0L }
+                        ?: System.currentTimeMillis()
+                }
                 existingIds.add(id)
                 existingKeys.add(key)
                 currentCustom.add(
@@ -376,7 +394,8 @@ class QuoteRepository(private val context: Context) {
                         text = text,
                         author = author,
                         category = "custom",
-                        isCustom = true
+                        isCustom = true,
+                        createdAt = createdAt
                     )
                 )
                 addedCustom++
@@ -453,5 +472,18 @@ class QuoteRepository(private val context: Context) {
             .putInt(KEY_DAILY_NOTIF_HOUR, hour.coerceIn(0, 23))
             .putInt(KEY_DAILY_NOTIF_MINUTE, minute.coerceIn(0, 59))
             .apply()
+    }
+
+    // Kiểu sắp xếp tab Kho dữ liệu
+    fun getLibrarySortMode(): String {
+        val mode = prefs.getString(KEY_LIBRARY_SORT_MODE, "newest") ?: "newest"
+        return when (mode) {
+            "newest", "oldest", "alpha_asc", "alpha_desc" -> mode
+            else -> "newest"
+        }
+    }
+
+    fun setLibrarySortMode(mode: String) {
+        prefs.edit().putString(KEY_LIBRARY_SORT_MODE, mode).apply()
     }
 }
