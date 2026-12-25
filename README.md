@@ -1,52 +1,43 @@
-# Mỗi ngày một câu (Motion Pro)
+# Motion Pro
 
-Ứng dụng Android hiển thị câu nói truyền cảm hứng mỗi ngày, hỗ trợ **Widget màn hình chính cá nhân hóa** (ảnh nền, lớp phủ tối, ảnh thumbnail, ghim chữ cố định, nút Undo quay lại câu trước, chạm đổi câu tức thì), **Kho 400+ câu có tìm kiếm & sao lưu JSON**, **tùy chỉnh tần suất đổi câu** và **thông báo nhắc nhở mỗi sáng**.
+Ứng dụng Android hiển thị câu nói truyền cảm hứng mỗi ngày với **800 câu song ngữ Việt – Anh**, hỗ trợ **Widget màn hình chính cá nhân hóa** (ảnh nền, lớp phủ tối, ảnh thumbnail, ghim chữ cố định, nút Undo, chữ lớn dễ đọc), **Smart Shuffle theo vòng**, **Kho dữ liệu tìm kiếm & sao lưu JSON**, **tùy chỉnh tần suất đổi câu** và **thông báo nhắc nhở mỗi sáng**.
 
 - **Package ID:** `com.example.motionpro`
-- **Tên hiển thị hiện tại:** `Motion Pro` (cấu hình trong `app/src/main/res/values/strings.xml`)
-- **Phiên bản:** `1.3` (`versionCode = 4`)
+- **Tên hiển thị:** `Motion Pro` (cấu hình trong `app/src/main/res/values/strings.xml`)
+- **Phiên bản:** `2.0` (`versionCode = 5`)
 
 ---
 
 ## Tính năng chính
 
 ### Tab 1: Trang chủ & Widget (`MainActivity`)
-- **Thẻ câu nói hôm nay:** Hiển thị nhãn chủ đề, nội dung câu nói và tác giả kèm 3 nút thao tác:
-  - **Đổi câu:** Chọn ngẫu nhiên câu khác (tránh trùng câu hiện tại, lưu lịch sử Undo) và đồng bộ ngay lên Widget.
-  - **Sao chép:** Copy câu nói + tác giả vào Clipboard.
-  - **Yêu thích:** Thả tim / bỏ tim để lưu vào danh sách yêu thích.
-- **Bộ sưu tập Yêu thích & Câu tự thêm:**
-  - Hộp thoại xem danh sách câu đã yêu thích (hỗ trợ sao chép và bỏ yêu thích).
-  - Biểu mẫu tự thêm câu nói mới (nội dung + tác giả tùy chọn).
-  - Hộp thoại quản lý câu tự thêm (hỗ trợ sao chép và xóa).
-- **Bộ lọc chủ đề:** Nhóm `Chip` bật/tắt 6 chủ đề (`ca_dao`, `ky_luat`, `khac_ky`, `hoc_tap`, `ban_linh`, `custom`). Luôn giữ tối thiểu 1 chủ đề được bật.
-- **Cài đặt Widget cá nhân:**
-  - Khung **xem trước trực tiếp** giao diện Widget ngay trong app.
-  - **Tần suất tự động đổi câu:** Chọn giữa **30 phút**, **1 giờ** (mặc định), **3 giờ**, hoặc **Mỗi ngày (24h)** — áp dụng ngay lập tức bằng `ExistingPeriodicWorkPolicy.UPDATE`.
-  - **Ghim chữ cố định:** Công tắc bật/tắt và ô nhập nội dung muốn ghim lên Widget (khi ghim sẽ tạm dừng tự đổi câu và ẩn nút Refresh/Undo).
-  - **Ảnh cá nhân:** Chọn ảnh bằng **Android Photo Picker** (không yêu cầu quyền truy cập bộ nhớ), tự động xoay đúng hướng EXIF, thu nhỏ cạnh dài tối đa `720px` và nén JPEG (`82%`) vào `filesDir/widget_image.jpg` để tránh tràn bộ nhớ Widget.
-  - **Chế độ hiển thị ảnh:** Chọn giữa **Không dùng ảnh**, **Ảnh nền** (kèm thanh trượt `SeekBar` chỉnh độ tối lớp phủ `0–220`), hoặc **Ảnh thu nhỏ (Thumbnail)**, kèm nút **Xóa ảnh**.
-- **Nhắc nhở buổi sáng (`DailyQuoteNotificationWorker`):**
-  - Công tắc bật/tắt thông báo mỗi sáng kèm nút chọn giờ (`TimePickerDialog`, mặc định `07:00`).
-  - Xin quyền `POST_NOTIFICATIONS` đúng chuẩn Android 13+, tạo `NotificationChannel` (`Nhắc nhở mỗi sáng`), lặp lại mỗi **24 giờ**. Chạm vào thông báo để mở app.
-- **Giao diện Material Design 3:** Hỗ trợ **Light/Dark Mode** tự động theo hệ thống (`Theme.Material3.DayNight.NoActionBar`) và Edge-to-Edge.
+1. **Thẻ câu nói hôm nay:** Hiển thị nhãn chủ đề, nội dung và tác giả kèm 3 nút **Đổi câu** (Smart Shuffle theo vòng), **Sao chép** và **Yêu thích**.
+2. **Cài đặt Widget cá nhân & Ảnh cá nhân:**
+   - Khung **xem trước trực tiếp** giao diện Widget ngay trong app.
+   - **Ảnh cá nhân:** Chọn ảnh bằng **Android Photo Picker** (không xin quyền bộ nhớ), tự xoay theo EXIF, thu nhỏ tối đa `720px` và nén JPEG (`82%`) vào `filesDir/widget_image.jpg`.
+   - **Chế độ hiển thị ảnh:** **Không dùng ảnh**, **Ảnh nền** (kèm thanh trượt `SeekBar` chỉnh độ tối lớp phủ `0–220`), hoặc **Ảnh thu nhỏ (Thumbnail)**, kèm nút **Xóa ảnh**.
+   - **Tần suất tự động đổi câu:** **30 phút**, **1 giờ** (mặc định), **3 giờ**, hoặc **Mỗi ngày (24h)** — áp dụng ngay bằng `ExistingPeriodicWorkPolicy.UPDATE`.
+   - **Ghim chữ cố định:** Công tắc bật/tắt và ô nhập nội dung muốn ghim lên Widget (tạm dừng tự đổi câu và ẩn nút Refresh/Undo).
+3. **Yêu thích & Câu tự thêm:** Hộp thoại xem danh sách yêu thích, thêm câu mới (nội dung + tác giả tùy chọn) và quản lý/xóa câu tự thêm.
+4. **Bộ lọc chủ đề:** Nhóm `Chip` bật/tắt **7 chủ đề** (`ca_dao`, `ky_luat`, `khac_ky`, `hoc_tap`, `ban_linh`, `english`, `custom`). Luôn giữ tối thiểu 1 chủ đề được bật.
+5. **Nhắc nhở buổi sáng (`DailyQuoteNotificationWorker`):** Công tắc bật/tắt kèm `TimePickerDialog` (mặc định `07:00`), xin quyền `POST_NOTIFICATIONS` chuẩn Android 13+, tạo `NotificationChannel` (`Nhắc nhở mỗi sáng`), lặp mỗi **24 giờ**.
 
 ### Tab 2: Kho dữ liệu & Sao lưu
-- **Kho 400+ câu (`RecyclerView`):** Hiển thị toàn bộ câu tự thêm + 400 câu mặc định, có ô **tìm kiếm** trực tiếp theo nội dung, tác giả hoặc chủ đề.
-- **Thao tác nhanh:** Chạm vào một câu bất kỳ để chọn **Đưa lên Widget** hoặc **Thả tim / Bỏ thích** (có nút thả tim nhanh ngay trên từng dòng).
-- **Sao lưu / Khôi phục `.json`:** Dùng **Storage Access Framework** (`CreateDocument` / `OpenDocument` — không xin quyền bộ nhớ) để xuất và nhập lại danh sách Yêu thích & Câu tự thêm (gộp thông minh, không trùng lặp).
+- **Kho 800+ câu (`RecyclerView`):** Hiển thị toàn bộ câu tự thêm + 800 câu mặc định (400 tiếng Việt + 400 tiếng Anh), có ô **tìm kiếm** trực tiếp theo nội dung, tác giả hoặc chủ đề.
+- **Thao tác nhanh:** Chạm vào câu bất kỳ để **Đưa lên Widget** hoặc **Thả tim / Bỏ thích**.
+- **Sao lưu / Khôi phục `.json`:** Dùng **Storage Access Framework** (`CreateDocument` / `OpenDocument` — không xin quyền bộ nhớ) để xuất/nhập Yêu thích & Câu tự thêm (gộp không trùng lặp).
 
 ### Widget màn hình chính (`QuoteWidgetProvider` & `QuoteWidgetWorker`)
-- Tự động đổi câu theo tần suất người dùng chọn bằng `WorkManager` (tiết kiệm pin).
-- Nút **Refresh** để đổi câu tức thì và nút **Undo** (`ACTION_UNDO_QUOTE`) để quay lại tối đa **10 câu gần nhất** (tự ẩn khi đang bật chế độ Ghim cố định hoặc chưa có lịch sử).
-- Chạm vào phần nội dung chữ để mở ứng dụng.
-- Hỗ trợ thay đổi kích thước theo cả chiều ngang và chiều dọc (`4×2` mặc định, tối thiểu `250dp × 110dp`).
+- Cỡ chữ lớn dễ đọc: câu nói `22.5sp`, tác giả `18sp`.
+- **Smart Shuffle theo vòng:** Lưu `seen_quote_ids` để hiển thị hết 100% câu trong các chủ đề đang bật rồi mới reset vòng mới (áp dụng chung cho cả Widget và thông báo mỗi sáng).
+- Nút **Refresh** đổi câu tức thì và nút **Undo** (`ACTION_UNDO_QUOTE`) quay lại tối đa **10 câu gần nhất** (tự ẩn khi đang ghim chữ hoặc chưa có lịch sử).
+- Hỗ trợ thay đổi kích thước theo chiều ngang và dọc (`4×2` mặc định, tối thiểu `250dp × 110dp`).
 
 ---
 
 ## Kho dữ liệu câu nói
 
-Dữ liệu mặc định nằm tại `app/src/main/assets/quotes.json`, hiện gồm **400 câu** chia theo 5 chủ đề:
+Dữ liệu mặc định nằm tại `app/src/main/assets/quotes.json`, hiện gồm **800 câu** (không trùng ID, không trùng nội dung):
 
 | Mã chủ đề | Tên hiển thị | Số lượng câu |
 | --- | --- | ---: |
@@ -55,20 +46,10 @@ Dữ liệu mặc định nằm tại `app/src/main/assets/quotes.json`, hiện 
 | `khac_ky` | Khắc kỷ | 75 |
 | `hoc_tap` | Học tập | 75 |
 | `ban_linh` | Bản lĩnh | 75 |
+| `english` | Tiếng Anh | 400 |
 | `custom` | Câu tự thêm | Do người dùng thêm |
 
-Mỗi phần tử trong `quotes.json` có định dạng:
-
-```json
-{
-  "id": "vn_001",
-  "text": "Có công mài sắt, có ngày nên kim.",
-  "author": "Tục ngữ Việt Nam",
-  "category": "ca_dao"
-}
-```
-
-> Tất cả dữ liệu yêu thích, câu tự thêm, lịch sử Undo, bộ lọc chủ đề, cài đặt Widget và lịch thông báo được lưu cục bộ bằng `SharedPreferences` (`app_prefs`). Có thể dùng nút **Sao lưu .json** trong tab **Kho dữ liệu** để giữ/chuyển dữ liệu sang máy khác.
+> Dữ liệu yêu thích, câu tự thêm, lịch sử Undo, vòng Smart Shuffle, bộ lọc chủ đề, cài đặt Widget và lịch thông báo được lưu cục bộ bằng `SharedPreferences` (`app_prefs`). Có thể dùng nút **Sao lưu .json** trong tab **Kho dữ liệu** để sao lưu hoặc chuyển máy.
 
 ---
 
@@ -76,12 +57,12 @@ Mỗi phần tử trong `quotes.json` có định dạng:
 
 ```text
 app/src/main/
-├── AndroidManifest.xml                  # Khai báo POST_NOTIFICATIONS, MainActivity và QuoteWidgetProvider
+├── AndroidManifest.xml                  # POST_NOTIFICATIONS, MainActivity và QuoteWidgetProvider
 ├── assets/
-│   └── quotes.json                      # 400 câu nói mặc định
+│   └── quotes.json                      # 800 câu mặc định (400 tiếng Việt + 400 tiếng Anh)
 ├── java/com/example/motionpro/
 │   ├── Quote.kt                         # Data class câu nói
-│   ├── QuoteRepository.kt               # JSON, SharedPreferences, lịch sử Undo, backup/restore, cài đặt
+│   ├── QuoteRepository.kt               # JSON, SharedPreferences, Smart Shuffle, Undo, backup/restore
 │   ├── QuoteListAdapter.kt              # RecyclerView Adapter cho Tab Kho dữ liệu
 │   ├── QuoteWidgetWorker.kt             # WorkManager đổi câu tự động theo tần suất tùy chỉnh
 │   ├── DailyQuoteNotificationWorker.kt  # WorkManager gửi thông báo nhắc nhở mỗi sáng
@@ -94,7 +75,7 @@ app/src/main/
     │   ├── activity_main.xml            # Bố cục 2 tab với BottomNavigationView
     │   ├── dialog_quote_item.xml        # Dòng câu nói trong hộp thoại Yêu thích / Tự thêm
     │   ├── item_quote_library.xml       # Dòng câu nói trong Tab Kho dữ liệu
-    │   └── widget_quote.xml             # Bố cục Widget màn hình chính (có nút Undo & Refresh)
+    │   └── widget_quote.xml             # Bố cục Widget màn hình chính (22.5sp/18sp, Undo & Refresh)
     ├── menu/
     │   └── bottom_nav_menu.xml          # Menu 2 tab (Trang chủ, Kho dữ liệu)
     ├── mipmap-*/                        # Bộ icon mèo cam các độ phân giải
@@ -110,13 +91,7 @@ app/src/main/
 - **Ngôn ngữ:** Kotlin `2.2.10` (Java compatibility `11`)
 - **AGP:** `9.5.3`
 - **SDK:** `minSdk = 26` (Android 8.0+), `compileSdk = 37`, `targetSdk = 37`
-- **Thư viện chính:**
-  - `androidx.appcompat:appcompat:1.8.0`
-  - `com.google.android.material:material:1.14.0`
-  - `androidx.work:work-runtime-ktx:2.9.1`
-  - `androidx.core:core-ktx:1.10.1`
-  - `androidx.lifecycle:lifecycle-runtime-ktx:2.6.1`
-  - Android Photo Picker & Storage Access Framework (`CreateDocument` / `OpenDocument`)
+- **Thư viện chính:** `appcompat:1.8.0`, `material:1.14.0`, `work-runtime-ktx:2.9.1`, `core-ktx:1.10.1`, `lifecycle-runtime-ktx:2.6.1`
 
 ---
 
@@ -131,19 +106,3 @@ Vào mục **Releases** của repo, tải file `app-debug.apk` bản mới nhấ
 ```
 
 File APK debug sau khi build nằm tại: `app/build/outputs/apk/debug/app-debug.apk`.
-
----
-
-## Hướng dẫn thêm Widget ra màn hình chính
-
-1. Mở ứng dụng ít nhất 1 lần (để khởi tạo lịch đổi câu tự động `WorkManager`).
-2. Ra màn hình chính điện thoại, nhấn giữ vào vùng trống → chọn **Widget**.
-3. Tìm **Motion Pro**, kéo Widget ra màn hình chính và điều chỉnh kích thước theo ý muốn.
-4. Quay lại app để tùy chỉnh chủ đề, tần suất đổi câu, ghim chữ, ảnh nền/thumbnail và thông báo mỗi sáng.
-
----
-
-## Ghi chú
-
-- Muốn đổi tên hiển thị dưới biểu tượng app trên điện thoại, chỉnh `<string name="app_name">` trong `app/src/main/res/values/strings.xml`.
-- Hiện ứng dụng phát hành bản APK **Debug** để cài thử; trước khi đưa lên Google Play nên cấu hình signing key và build bản **Release**.

@@ -123,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         "khac_ky" to "Khắc kỷ",
         "hoc_tap" to "Học tập",
         "ban_linh" to "Bản lĩnh",
+        "english" to "Tiếng Anh",
         "custom" to "Câu tự thêm"
     )
 
@@ -251,6 +252,7 @@ class MainActivity : AppCompatActivity() {
             "khac_ky" to findViewById(R.id.chipKhacKy),
             "hoc_tap" to findViewById(R.id.chipHocTap),
             "ban_linh" to findViewById(R.id.chipBanLinh),
+            "english" to findViewById(R.id.chipEnglish),
             "custom" to findViewById(R.id.chipCustom)
         )
 

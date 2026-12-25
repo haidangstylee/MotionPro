@@ -18,7 +18,6 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 class DailyQuoteNotificationWorker(
     private val context: Context,
@@ -33,12 +32,7 @@ class DailyQuoteNotificationWorker(
 
         createNotificationChannel(context)
 
-        val candidates = repo.getFilteredQuotes()
-        val quote = if (candidates.isNotEmpty()) {
-            candidates[Random.nextInt(candidates.size)]
-        } else {
-            repo.getCurrentQuote()
-        }
+        val quote = repo.pickNextNotificationQuote()
 
         val contentText = if (quote.author.isNotEmpty()) {
             "\"${quote.text}\" — ${quote.author}"

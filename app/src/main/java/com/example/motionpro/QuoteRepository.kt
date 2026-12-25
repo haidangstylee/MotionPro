@@ -12,6 +12,7 @@ class QuoteRepository(private val context: Context) {
     companion object {
         const val KEY_CURRENT_QUOTE_ID = "current_quote_id"
         const val KEY_QUOTE_HISTORY = "quote_history_json"
+        const val KEY_SEEN_QUOTE_IDS = "seen_quote_ids"
         const val KEY_FAVORITES = "favorite_ids"
         const val KEY_CUSTOM_QUOTES = "custom_quotes_json"
         const val KEY_ENABLED_CATEGORIES = "enabled_categories"
@@ -31,7 +32,7 @@ class QuoteRepository(private val context: Context) {
 
         const val MAX_HISTORY_SIZE = 10
         val ALLOWED_REFRESH_MINUTES = setOf(30, 60, 180, 1440)
-        val DEFAULT_CATEGORIES = setOf("ca_dao", "ky_luat", "khac_ky", "hoc_tap", "ban_linh", "custom")
+        val DEFAULT_CATEGORIES = setOf("ca_dao", "ky_luat", "khac_ky", "hoc_tap", "ban_linh", "english", "custom")
     }
 
     // Đọc danh sách câu mặc định từ assets/quotes.json
@@ -111,6 +112,10 @@ class QuoteRepository(private val context: Context) {
         if (history.removeAll { it == id }) {
             saveQuoteHistory(history)
         }
+        val seen = getSeenQuoteIds()
+        if (seen.remove(id)) {
+            saveSeenQuoteIds(seen)
+        }
     }
 
     private fun saveCustomQuotes(list: List<Quote>) {
@@ -150,31 +155,78 @@ class QuoteRepository(private val context: Context) {
         return list.first()
     }
 
-    // Đưa một câu cụ thể lên Widget (có lưu lịch sử Undo)
+    // Đưa một câu cụ thể lên Widget (có lưu lịch sử Undo & đánh dấu đã xem)
     fun setCurrentQuote(id: String): Quote? {
         val target = getAllQuotes().find { it.id == id } ?: return null
         val previousId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
         if (previousId != id) {
             pushToHistory(previousId)
         }
+        val seen = getSeenQuoteIds()
+        if (previousId.isNotEmpty() && previousId != "fallback") seen.add(previousId)
+        seen.add(id)
+        saveSeenQuoteIds(seen)
         prefs.edit().putString(KEY_CURRENT_QUOTE_ID, id).apply()
         return target
     }
 
-    // Chọn ngẫu nhiên câu mới (tránh trùng câu hiện tại & lưu lịch sử Undo)
+    // Smart Shuffle: xáo trộn theo vòng (hiển thị hết câu đang bật rồi mới trộn vòng mới)
     fun pickNextRandomQuote(): Quote {
         val list = getFilteredQuotes()
         if (list.isEmpty()) return getCurrentQuote()
         if (list.size == 1) {
-            prefs.edit().putString(KEY_CURRENT_QUOTE_ID, list[0].id).apply()
-            return list[0]
+            val only = list[0]
+            val seen = getSeenQuoteIds()
+            seen.add(only.id)
+            saveSeenQuoteIds(seen)
+            prefs.edit().putString(KEY_CURRENT_QUOTE_ID, only.id).apply()
+            return only
         }
         val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
-        val candidates = list.filter { it.id != currentId }
-        val next = candidates[Random.nextInt(candidates.size)]
+        val next = drawNextUnseenQuote(list, currentId)
         pushToHistory(currentId)
         prefs.edit().putString(KEY_CURRENT_QUOTE_ID, next.id).apply()
         return next
+    }
+
+    // Chọn câu thông minh cho thông báo mỗi sáng (không làm thay đổi câu hiện tại / lịch sử Undo Widget)
+    fun pickNextNotificationQuote(): Quote {
+        val list = getFilteredQuotes()
+        if (list.isEmpty()) return getCurrentQuote()
+        if (list.size == 1) return list[0]
+        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
+        return drawNextUnseenQuote(list, currentId)
+    }
+
+    private fun drawNextUnseenQuote(list: List<Quote>, avoidId: String): Quote {
+        val seen = getSeenQuoteIds()
+        if (avoidId.isNotEmpty() && avoidId != "fallback") {
+            seen.add(avoidId)
+        }
+
+        var candidates = list.filter { it.id !in seen }
+        if (candidates.isEmpty()) {
+            // Đã hiển thị hết 100% câu trong các chủ đề đang bật -> reset vòng mới cho nhóm này
+            val activeIds = list.map { it.id }.toSet()
+            seen.removeAll(activeIds)
+            if (avoidId in activeIds) {
+                seen.add(avoidId)
+            }
+            candidates = list.filter { it.id != avoidId }.ifEmpty { list }
+        }
+
+        val picked = candidates[Random.nextInt(candidates.size)]
+        seen.add(picked.id)
+        saveSeenQuoteIds(seen)
+        return picked
+    }
+
+    private fun getSeenQuoteIds(): MutableSet<String> {
+        return prefs.getStringSet(KEY_SEEN_QUOTE_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+    }
+
+    private fun saveSeenQuoteIds(seen: Set<String>) {
+        prefs.edit().putStringSet(KEY_SEEN_QUOTE_IDS, seen.toSet()).apply()
     }
 
     // Lịch sử Undo (tối đa 10 câu gần nhất)
