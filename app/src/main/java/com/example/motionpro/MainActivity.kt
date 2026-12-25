@@ -1,5 +1,7 @@
 package com.example.motionpro
 
+import android.Manifest
+import android.app.TimePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.ColorStateList
@@ -9,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -29,9 +32,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -41,13 +49,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import kotlin.math.max
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var repo: QuoteRepository
 
-    // Quote card views
+    // Tab containers & bottom nav
+    private lateinit var tabHome: ScrollView
+    private lateinit var tabLibrary: LinearLayout
+    private lateinit var bottomNav: BottomNavigationView
+
+    // Tab 1: Quote card views
     private lateinit var tvCategoryBadge: TextView
     private lateinit var tvQuoteText: TextView
     private lateinit var tvQuoteAuthor: TextView
@@ -55,17 +69,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCopyQuote: MaterialButton
     private lateinit var btnFavorite: MaterialButton
 
-    // Collections & custom quote views
+    // Tab 1: Collections & custom quote views
     private lateinit var btnViewFavorites: MaterialButton
     private lateinit var btnManageCustom: MaterialButton
     private lateinit var etCustomQuote: TextInputEditText
     private lateinit var etCustomAuthor: TextInputEditText
     private lateinit var btnAddCustomQuote: MaterialButton
 
-    // Category filter chips
+    // Tab 1: Category filter chips
     private lateinit var categoryChips: Map<String, Chip>
 
-    // Widget preview views
+    // Tab 1: Widget preview views
     private lateinit var widgetPreviewContainer: FrameLayout
     private lateinit var ivPreviewBg: ImageView
     private lateinit var vPreviewOverlay: View
@@ -73,7 +87,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPreviewQuote: TextView
     private lateinit var tvPreviewAuthor: TextView
 
-    // Widget settings views
+    // Tab 1: Widget settings views
+    private lateinit var chipGroupFrequency: ChipGroup
     private lateinit var switchPinned: MaterialSwitch
     private lateinit var etPinnedText: TextInputEditText
     private lateinit var btnSavePinned: MaterialButton
@@ -85,9 +100,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvOverlayValue: TextView
     private lateinit var seekBarOverlay: SeekBar
 
+    // Tab 1: Daily notification views
+    private lateinit var switchDailyNotif: MaterialSwitch
+    private lateinit var btnPickNotifTime: MaterialButton
+
+    // Tab 2: Library & backup views
+    private lateinit var tvLibraryCount: TextView
+    private lateinit var etSearchQuotes: TextInputEditText
+    private lateinit var btnBackupJson: MaterialButton
+    private lateinit var btnRestoreJson: MaterialButton
+    private lateinit var rvAllQuotes: RecyclerView
+    private lateinit var libraryAdapter: QuoteListAdapter
+
     private var currentQuote: Quote? = null
     private var previewBitmap: Bitmap? = null
     private var isUpdatingUi = false
+    private var allLibraryQuotes: List<Quote> = emptyList()
 
     private val categoryLabels = mapOf(
         "ca_dao" to "Ca dao tục ngữ",
@@ -98,6 +126,14 @@ class MainActivity : AppCompatActivity() {
         "custom" to "Câu tự thêm"
     )
 
+    private val frequencyChipToMinutes = mapOf(
+        R.id.chipFreq30m to 30,
+        R.id.chipFreq1h to 60,
+        R.id.chipFreq3h to 180,
+        R.id.chipFreq24h to 1440
+    )
+
+    // Photo Picker chọn ảnh Widget (không xin quyền bộ nhớ)
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -106,13 +142,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // SAF: Sao lưu JSON (không xin quyền bộ nhớ)
+    private val backupDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            exportBackupToUri(uri)
+        }
+    }
+
+    // SAF: Khôi phục JSON (không xin quyền bộ nhớ)
+    private val restoreDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            importBackupFromUri(uri)
+        }
+    }
+
+    // Quyền thông báo Android 13+
+    private val requestNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            val h = repo.getDailyNotifHour()
+            val m = repo.getDailyNotifMinute()
+            repo.setDailyNotifConfig(true, h, m)
+            DailyQuoteNotificationWorker.schedule(this)
+            Toast.makeText(
+                this,
+                "Đã bật thông báo lúc ${formatTime(h, m)}",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            isUpdatingUi = true
+            switchDailyNotif.isChecked = false
+            isUpdatingUi = false
+            repo.setDailyNotifConfig(false, repo.getDailyNotifHour(), repo.getDailyNotifMinute())
+            DailyQuoteNotificationWorker.cancel(this)
+            Toast.makeText(
+                this,
+                "Cần cấp quyền thông báo để nhận lời nhắc mỗi sáng",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
 
-        val scrollView = findViewById<ScrollView>(R.id.mainScrollView)
-        ViewCompat.setOnApplyWindowInsetsListener(scrollView) { v, insets ->
+        val rootContainer = findViewById<LinearLayout>(R.id.rootContainer)
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             )
@@ -122,11 +204,21 @@ class MainActivity : AppCompatActivity() {
 
         repo = QuoteRepository(this)
         bindViews()
+        setupLibraryRecycler()
         setupListeners()
         loadInitialState()
 
-        // Lập lịch tự động đổi câu mỗi 1 giờ
-        QuoteWidgetWorker.schedule(this)
+        // Đảm bảo lịch đổi câu tự động & thông báo buổi sáng (nếu đang bật)
+        QuoteWidgetWorker.ensureScheduled(this)
+        DailyQuoteNotificationWorker.ensureScheduled(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Đồng bộ lại khi người dùng quay về app sau khi bấm Refresh / Undo trên Widget
+        displayQuote(repo.getCurrentQuote())
+        updateCounts()
+        refreshLibraryData()
     }
 
     override fun onDestroy() {
@@ -136,6 +228,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        tabHome = findViewById(R.id.tabHome)
+        tabLibrary = findViewById(R.id.tabLibrary)
+        bottomNav = findViewById(R.id.bottomNav)
+
         tvCategoryBadge = findViewById(R.id.tvCategoryBadge)
         tvQuoteText = findViewById(R.id.tvQuoteText)
         tvQuoteAuthor = findViewById(R.id.tvQuoteAuthor)
@@ -166,6 +262,7 @@ class MainActivity : AppCompatActivity() {
         tvPreviewQuote = findViewById(R.id.tvPreviewQuote)
         tvPreviewAuthor = findViewById(R.id.tvPreviewAuthor)
 
+        chipGroupFrequency = findViewById(R.id.chipGroupFrequency)
         switchPinned = findViewById(R.id.switchPinned)
         etPinnedText = findViewById(R.id.etPinnedText)
         btnSavePinned = findViewById(R.id.btnSavePinned)
@@ -176,10 +273,66 @@ class MainActivity : AppCompatActivity() {
         layoutOverlayControl = findViewById(R.id.layoutOverlayControl)
         tvOverlayValue = findViewById(R.id.tvOverlayValue)
         seekBarOverlay = findViewById(R.id.seekBarOverlay)
+
+        switchDailyNotif = findViewById(R.id.switchDailyNotif)
+        btnPickNotifTime = findViewById(R.id.btnPickNotifTime)
+
+        tvLibraryCount = findViewById(R.id.tvLibraryCount)
+        etSearchQuotes = findViewById(R.id.etSearchQuotes)
+        btnBackupJson = findViewById(R.id.btnBackupJson)
+        btnRestoreJson = findViewById(R.id.btnRestoreJson)
+        rvAllQuotes = findViewById(R.id.rvAllQuotes)
+    }
+
+    private fun setupLibraryRecycler() {
+        libraryAdapter = QuoteListAdapter(
+            categoryLabels = categoryLabels,
+            isFavoriteProvider = { id -> repo.isFavorite(id) },
+            favoriteColorProvider = { isFav ->
+                if (isFav) {
+                    resolveThemeColor(androidx.appcompat.R.attr.colorError)
+                } else {
+                    resolveThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)
+                }
+            },
+            onItemClick = { quote -> showLibraryQuoteActionsDialog(quote) },
+            onFavoriteClick = { quote ->
+                val added = repo.toggleFavorite(quote.id)
+                if (currentQuote?.id == quote.id) {
+                    updateFavoriteButton(added)
+                }
+                updateCounts()
+                filterLibraryList(etSearchQuotes.text?.toString().orEmpty())
+                val msg = if (added) "Đã thêm vào yêu thích" else "Đã bỏ yêu thích"
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+        )
+        rvAllQuotes.layoutManager = LinearLayoutManager(this)
+        rvAllQuotes.adapter = libraryAdapter
     }
 
     private fun setupListeners() {
-        // 1. Thẻ câu nói hôm nay
+        // Chuyển đổi 2 Tab
+        bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_home -> {
+                    tabHome.visibility = View.VISIBLE
+                    tabLibrary.visibility = View.GONE
+                    true
+                }
+
+                R.id.nav_library -> {
+                    tabHome.visibility = View.GONE
+                    tabLibrary.visibility = View.VISIBLE
+                    refreshLibraryData()
+                    true
+                }
+
+                else -> false
+            }
+        }
+
+        // TAB 1: Thẻ câu nói hôm nay
         btnNextQuote.setOnClickListener {
             val next = repo.pickNextRandomQuote()
             displayQuote(next)
@@ -199,14 +352,9 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
-        // 2. Danh sách Yêu thích & Câu tự thêm
-        btnViewFavorites.setOnClickListener {
-            showFavoritesDialog()
-        }
-
-        btnManageCustom.setOnClickListener {
-            showCustomQuotesDialog()
-        }
+        // TAB 1: Danh sách Yêu thích & Câu tự thêm
+        btnViewFavorites.setOnClickListener { showFavoritesDialog() }
+        btnManageCustom.setOnClickListener { showCustomQuotesDialog() }
 
         btnAddCustomQuote.setOnClickListener {
             val text = etCustomQuote.text?.toString()?.trim().orEmpty()
@@ -219,11 +367,12 @@ class MainActivity : AppCompatActivity() {
             etCustomQuote.setText("")
             etCustomAuthor.setText("")
             updateCounts()
+            refreshLibraryData()
             QuoteWidgetProvider.updateAllWidgets(this)
             Toast.makeText(this, "Đã thêm câu nói mới", Toast.LENGTH_SHORT).show()
         }
 
-        // 3. Bộ lọc chủ đề
+        // TAB 1: Bộ lọc chủ đề
         categoryChips.forEach { (categoryKey, chip) ->
             chip.setOnCheckedChangeListener { _, isChecked ->
                 if (isUpdatingUi) return@setOnCheckedChangeListener
@@ -235,11 +384,7 @@ class MainActivity : AppCompatActivity() {
                         isUpdatingUi = true
                         chip.isChecked = true
                         isUpdatingUi = false
-                        Toast.makeText(
-                            this,
-                            "Cần bật ít nhất 1 chủ đề",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        Toast.makeText(this, "Cần bật ít nhất 1 chủ đề", Toast.LENGTH_SHORT).show()
                         return@setOnCheckedChangeListener
                     }
                     updated.remove(categoryKey)
@@ -250,7 +395,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 4. Cài đặt Widget cá nhân: Ghim chữ
+        // TAB 1: Tần suất đổi câu tự động
+        chipGroupFrequency.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (isUpdatingUi) return@setOnCheckedStateChangeListener
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val minutes = frequencyChipToMinutes[checkedId] ?: return@setOnCheckedStateChangeListener
+            repo.setRefreshIntervalMinutes(minutes)
+            QuoteWidgetWorker.schedule(this)
+            val label = when (minutes) {
+                30 -> "30 phút"
+                60 -> "1 giờ"
+                180 -> "3 giờ"
+                1440 -> "mỗi ngày (24 giờ)"
+                else -> "$minutes phút"
+            }
+            Toast.makeText(
+                this,
+                "Đã đặt tự động đổi câu mỗi $label",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        // TAB 1: Ghim chữ cố định
         switchPinned.setOnCheckedChangeListener { _, isChecked ->
             if (isUpdatingUi) return@setOnCheckedChangeListener
             val pinnedText = etPinnedText.text?.toString()?.trim().orEmpty()
@@ -279,7 +445,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Đã lưu chữ ghim lên Widget", Toast.LENGTH_SHORT).show()
         }
 
-        // 5. Ảnh cá nhân & chế độ ảnh
+        // TAB 1: Ảnh cá nhân & chế độ ảnh
         btnPickImage.setOnClickListener {
             pickImageLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -344,6 +510,77 @@ class MainActivity : AppCompatActivity() {
                 QuoteWidgetProvider.updateAllWidgets(this@MainActivity)
             }
         })
+
+        // TAB 1: Nhắc nhở buổi sáng
+        switchDailyNotif.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUi) return@setOnCheckedChangeListener
+            val h = repo.getDailyNotifHour()
+            val m = repo.getDailyNotifMinute()
+            if (isChecked) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !DailyQuoteNotificationWorker.hasNotificationPermission(this)
+                ) {
+                    requestNotificationPermissionLauncher.launch(
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                } else {
+                    repo.setDailyNotifConfig(true, h, m)
+                    DailyQuoteNotificationWorker.schedule(this)
+                    Toast.makeText(
+                        this,
+                        "Đã bật thông báo mỗi sáng lúc ${formatTime(h, m)}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                repo.setDailyNotifConfig(false, h, m)
+                DailyQuoteNotificationWorker.cancel(this)
+                Toast.makeText(this, "Đã tắt thông báo buổi sáng", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnPickNotifTime.setOnClickListener {
+            val currentHour = repo.getDailyNotifHour()
+            val currentMinute = repo.getDailyNotifMinute()
+            TimePickerDialog(
+                this,
+                { _, hourOfDay, minute ->
+                    val enabled = repo.isDailyNotifEnabled()
+                    repo.setDailyNotifConfig(enabled, hourOfDay, minute)
+                    btnPickNotifTime.text = formatTime(hourOfDay, minute)
+                    if (enabled) {
+                        DailyQuoteNotificationWorker.schedule(this)
+                        Toast.makeText(
+                            this,
+                            "Đã hẹn lại thông báo lúc ${formatTime(hourOfDay, minute)}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this,
+                            "Đã chọn giờ ${formatTime(hourOfDay, minute)}. Bật công tắc để kích hoạt.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
+                currentHour,
+                currentMinute,
+                true
+            ).show()
+        }
+
+        // TAB 2: Tìm kiếm & Sao lưu / Khôi phục JSON
+        etSearchQuotes.doAfterTextChanged { editable ->
+            filterLibraryList(editable?.toString().orEmpty())
+        }
+
+        btnBackupJson.setOnClickListener {
+            backupDocumentLauncher.launch("motionpro_backup.json")
+        }
+
+        btnRestoreJson.setOnClickListener {
+            restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
     }
 
     private fun loadInitialState() {
@@ -353,13 +590,149 @@ class MainActivity : AppCompatActivity() {
             chip.isChecked = key in enabled
         }
 
+        val intervalMinutes = repo.getRefreshIntervalMinutes()
+        val freqChipId = frequencyChipToMinutes.entries
+            .find { it.value == intervalMinutes }?.key ?: R.id.chipFreq1h
+        chipGroupFrequency.check(freqChipId)
+
         switchPinned.isChecked = repo.isPinnedMode()
         etPinnedText.setText(repo.getPinnedText())
+
+        switchDailyNotif.isChecked = repo.isDailyNotifEnabled()
+        btnPickNotifTime.text = formatTime(repo.getDailyNotifHour(), repo.getDailyNotifMinute())
         isUpdatingUi = false
 
         displayQuote(repo.getCurrentQuote())
         updateCounts()
         syncWidgetImageUi()
+        refreshLibraryData()
+    }
+
+    private fun refreshLibraryData() {
+        allLibraryQuotes = repo.getAllQuotes()
+        filterLibraryList(etSearchQuotes.text?.toString().orEmpty())
+    }
+
+    private fun filterLibraryList(query: String) {
+        val trimmed = query.trim().lowercase(Locale.getDefault())
+        val filtered = if (trimmed.isEmpty()) {
+            allLibraryQuotes
+        } else {
+            allLibraryQuotes.filter { quote ->
+                quote.text.lowercase(Locale.getDefault()).contains(trimmed) ||
+                    quote.author.lowercase(Locale.getDefault()).contains(trimmed) ||
+                    (categoryLabels[quote.category]?.lowercase(Locale.getDefault())?.contains(trimmed) == true)
+            }
+        }
+        libraryAdapter.submitList(filtered)
+        tvLibraryCount.text = if (trimmed.isEmpty()) {
+            "Tổng cộng ${allLibraryQuotes.size} câu (chạm vào câu để chọn thao tác)"
+        } else {
+            "Hiển thị ${filtered.size} / ${allLibraryQuotes.size} câu"
+        }
+    }
+
+    private fun showLibraryQuoteActionsDialog(quote: Quote) {
+        val isFav = repo.isFavorite(quote.id)
+        val subtitle = if (quote.author.isNotEmpty()) "${quote.text}\n— ${quote.author}" else quote.text
+        MaterialAlertDialogBuilder(this)
+            .setTitle(categoryLabels[quote.category] ?: quote.category)
+            .setMessage(subtitle)
+            .setNegativeButton("Đóng", null)
+            .setNeutralButton(if (isFav) "Bỏ thích" else "Thả tim") { _, _ ->
+                val added = repo.toggleFavorite(quote.id)
+                if (currentQuote?.id == quote.id) {
+                    updateFavoriteButton(added)
+                }
+                updateCounts()
+                filterLibraryList(etSearchQuotes.text?.toString().orEmpty())
+                Toast.makeText(
+                    this,
+                    if (added) "Đã thêm vào yêu thích" else "Đã bỏ yêu thích",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setPositiveButton("Đưa lên Widget") { _, _ ->
+                val selected = repo.setCurrentQuote(quote.id)
+                if (selected != null) {
+                    displayQuote(selected)
+                    QuoteWidgetProvider.updateAllWidgets(this)
+                    if (repo.isPinnedMode() && repo.getPinnedText().isNotEmpty()) {
+                        Toast.makeText(
+                            this,
+                            "Đã chọn câu. Hãy tắt chế độ Ghim để câu này hiện trên Widget.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(this, "Đã đưa câu lên Widget", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun exportBackupToUri(uri: Uri) {
+        lifecycleScope.launch {
+            val success = withContext(Dispatchers.IO) {
+                try {
+                    val json = repo.exportBackupJson()
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: return@withContext false
+                    true
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    false
+                }
+            }
+            if (success) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Đã sao lưu file JSON thành công",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Không thể ghi file sao lưu",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    private fun importBackupFromUri(uri: Uri) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val json = contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                        it.readText()
+                    } ?: return@withContext null
+                    repo.importBackupJson(json)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                }
+            }
+            if (result != null) {
+                val (addedCustom, addedFav) = result
+                updateCounts()
+                displayQuote(repo.getCurrentQuote())
+                refreshLibraryData()
+                QuoteWidgetProvider.updateAllWidgets(this@MainActivity)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Đã khôi phục: +$addedCustom câu tự thêm, +$addedFav yêu thích",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(
+                    this@MainActivity,
+                    "File JSON không hợp lệ hoặc không đọc được",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 
     private fun displayQuote(quote: Quote) {
@@ -501,6 +874,7 @@ class MainActivity : AppCompatActivity() {
                     updateFavoriteButton(false)
                 }
                 updateCounts()
+                refreshLibraryData()
             }
         )
     }
@@ -523,6 +897,7 @@ class MainActivity : AppCompatActivity() {
                 repo.deleteCustomQuote(quote.id)
                 updateCounts()
                 displayQuote(repo.getCurrentQuote())
+                refreshLibraryData()
                 QuoteWidgetProvider.updateAllWidgets(this)
             }
         )
@@ -640,15 +1015,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Giải mã ảnh theo kích thước nhỏ (tối đa 720px), xoay đúng hướng EXIF
-     * và nén JPEG nhẹ vào filesDir để tránh tràn bộ nhớ RemoteViews trên Widget.
-     */
     private fun compressAndSaveImage(uri: Uri): String? {
         return try {
             val maxSize = 720
 
-            // 1. Đọc kích thước gốc
             val boundsOptions = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -659,7 +1029,6 @@ class MainActivity : AppCompatActivity() {
                 return null
             }
 
-            // 2. Tính hệ số thu nhỏ an toàn
             var sampleSize = 1
             while (
                 boundsOptions.outWidth / sampleSize > maxSize * 2 ||
@@ -675,7 +1044,6 @@ class MainActivity : AppCompatActivity() {
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return null
 
-            // 3. Xoay ảnh theo EXIF (nếu có)
             val rotation = readExifRotation(uri)
             if (rotation != 0f) {
                 val matrix = Matrix().apply { postRotate(rotation) }
@@ -688,7 +1056,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // 4. Resize cạnh dài về tối đa 720px
             val longest = max(bitmap.width, bitmap.height)
             if (longest > maxSize) {
                 val ratio = maxSize.toFloat() / longest.toFloat()
@@ -701,7 +1068,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // 5. Nén JPEG vào filesDir
             val outputFile = File(filesDir, "widget_image.jpg")
             FileOutputStream(outputFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
@@ -733,6 +1099,10 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             0f
         }
+    }
+
+    private fun formatTime(hour: Int, minute: Int): String {
+        return String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
     }
 
     private fun resolveThemeColor(attrRes: Int): Int {

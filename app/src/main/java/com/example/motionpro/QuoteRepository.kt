@@ -11,6 +11,7 @@ class QuoteRepository(private val context: Context) {
 
     companion object {
         const val KEY_CURRENT_QUOTE_ID = "current_quote_id"
+        const val KEY_QUOTE_HISTORY = "quote_history_json"
         const val KEY_FAVORITES = "favorite_ids"
         const val KEY_CUSTOM_QUOTES = "custom_quotes_json"
         const val KEY_ENABLED_CATEGORIES = "enabled_categories"
@@ -20,8 +21,16 @@ class QuoteRepository(private val context: Context) {
         const val KEY_IS_PINNED = "widget_is_pinned"
         const val KEY_IMAGE_PATH = "widget_image_path"
         const val KEY_IMAGE_MODE = "widget_image_mode" // "none", "background", "thumbnail"
-        const val KEY_OVERLAY_ALPHA = "widget_overlay_alpha" // 0 -> 200 (độ tối lớp phủ)
+        const val KEY_OVERLAY_ALPHA = "widget_overlay_alpha" // 0 -> 220 (độ tối lớp phủ)
+        const val KEY_REFRESH_INTERVAL_MINUTES = "widget_refresh_interval_minutes"
 
+        // Cài đặt thông báo mỗi sáng
+        const val KEY_DAILY_NOTIF_ENABLED = "daily_notif_enabled"
+        const val KEY_DAILY_NOTIF_HOUR = "daily_notif_hour"
+        const val KEY_DAILY_NOTIF_MINUTE = "daily_notif_minute"
+
+        const val MAX_HISTORY_SIZE = 10
+        val ALLOWED_REFRESH_MINUTES = setOf(30, 60, 180, 1440)
         val DEFAULT_CATEGORIES = setOf("ca_dao", "ky_luat", "khac_ky", "hoc_tap", "ban_linh", "custom")
     }
 
@@ -73,6 +82,9 @@ class QuoteRepository(private val context: Context) {
         return list
     }
 
+    // Lấy toàn bộ câu (câu tự thêm đứng trước để dễ thấy)
+    fun getAllQuotes(): List<Quote> = getCustomQuotes() + getBuiltInQuotes()
+
     // Thêm câu mới của bản thân
     fun addCustomQuote(text: String, author: String = "Bản thân") {
         val list = getCustomQuotes()
@@ -91,6 +103,14 @@ class QuoteRepository(private val context: Context) {
     fun deleteCustomQuote(id: String) {
         val list = getCustomQuotes().filter { it.id != id }
         saveCustomQuotes(list)
+        val favs = getFavoriteIds()
+        if (favs.remove(id)) {
+            prefs.edit().putStringSet(KEY_FAVORITES, favs).apply()
+        }
+        val history = getQuoteHistory()
+        if (history.removeAll { it == id }) {
+            saveQuoteHistory(history)
+        }
     }
 
     private fun saveCustomQuotes(list: List<Quote>) {
@@ -116,15 +136,32 @@ class QuoteRepository(private val context: Context) {
 
     // Lấy câu hiện tại đang hiển thị
     fun getCurrentQuote(): Quote {
+        val all = getBuiltInQuotes() + getCustomQuotes()
+        val savedId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
+        // Ưu tiên câu hiện tại nếu vẫn tồn tại trong kho (kể cả khi chọn thủ công từ Kho dữ liệu)
+        if (savedId != null) {
+            val exact = all.find { it.id == savedId }
+            if (exact != null) return exact
+        }
         val list = getFilteredQuotes()
         if (list.isEmpty()) {
             return Quote("fallback", "Có công mài sắt, có ngày nên kim.", "Tục ngữ Việt Nam", "ca_dao")
         }
-        val savedId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
-        return list.find { it.id == savedId } ?: list.first()
+        return list.first()
     }
 
-    // Chọn ngẫu nhiên câu mới (tránh trùng câu hiện tại)
+    // Đưa một câu cụ thể lên Widget (có lưu lịch sử Undo)
+    fun setCurrentQuote(id: String): Quote? {
+        val target = getAllQuotes().find { it.id == id } ?: return null
+        val previousId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
+        if (previousId != id) {
+            pushToHistory(previousId)
+        }
+        prefs.edit().putString(KEY_CURRENT_QUOTE_ID, id).apply()
+        return target
+    }
+
+    // Chọn ngẫu nhiên câu mới (tránh trùng câu hiện tại & lưu lịch sử Undo)
     fun pickNextRandomQuote(): Quote {
         val list = getFilteredQuotes()
         if (list.isEmpty()) return getCurrentQuote()
@@ -132,11 +169,72 @@ class QuoteRepository(private val context: Context) {
             prefs.edit().putString(KEY_CURRENT_QUOTE_ID, list[0].id).apply()
             return list[0]
         }
-        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
+        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null) ?: getCurrentQuote().id
         val candidates = list.filter { it.id != currentId }
         val next = candidates[Random.nextInt(candidates.size)]
+        pushToHistory(currentId)
         prefs.edit().putString(KEY_CURRENT_QUOTE_ID, next.id).apply()
         return next
+    }
+
+    // Lịch sử Undo (tối đa 10 câu gần nhất)
+    private fun getQuoteHistory(): MutableList<String> {
+        val list = mutableListOf<String>()
+        val raw = prefs.getString(KEY_QUOTE_HISTORY, "[]") ?: "[]"
+        try {
+            val jsonArray = JSONArray(raw)
+            for (i in 0 until jsonArray.length()) {
+                val id = jsonArray.optString(i)
+                if (id.isNotEmpty()) list.add(id)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return list
+    }
+
+    private fun saveQuoteHistory(history: List<String>) {
+        val trimmed = history.takeLast(MAX_HISTORY_SIZE)
+        val jsonArray = JSONArray()
+        for (id in trimmed) {
+            jsonArray.put(id)
+        }
+        prefs.edit().putString(KEY_QUOTE_HISTORY, jsonArray.toString()).apply()
+    }
+
+    private fun pushToHistory(quoteId: String) {
+        if (quoteId.isEmpty() || quoteId == "fallback") return
+        val history = getQuoteHistory()
+        if (history.lastOrNull() == quoteId) return
+        history.add(quoteId)
+        saveQuoteHistory(history)
+    }
+
+    fun canGoBack(): Boolean {
+        val history = getQuoteHistory()
+        if (history.isEmpty()) return false
+        val validIds = getAllQuotes().map { it.id }.toSet()
+        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
+        return history.any { it in validIds && it != currentId }
+    }
+
+    fun goToPreviousQuote(): Quote? {
+        val history = getQuoteHistory()
+        if (history.isEmpty()) return null
+        val allMap = getAllQuotes().associateBy { it.id }
+        val currentId = prefs.getString(KEY_CURRENT_QUOTE_ID, null)
+
+        while (history.isNotEmpty()) {
+            val prevId = history.removeAt(history.lastIndex)
+            val prevQuote = allMap[prevId]
+            if (prevQuote != null && prevId != currentId) {
+                saveQuoteHistory(history)
+                prefs.edit().putString(KEY_CURRENT_QUOTE_ID, prevId).apply()
+                return prevQuote
+            }
+        }
+        saveQuoteHistory(history)
+        return null
     }
 
     // Quản lý yêu thích
@@ -161,7 +259,94 @@ class QuoteRepository(private val context: Context) {
 
     fun getFavoriteQuotes(): List<Quote> {
         val favIds = getFavoriteIds()
-        return (getBuiltInQuotes() + getCustomQuotes()).filter { it.id in favIds }
+        return getAllQuotes().filter { it.id in favIds }
+    }
+
+    // Sao lưu / Khôi phục JSON (Yêu thích & Câu tự thêm)
+    fun exportBackupJson(): String {
+        val root = JSONObject().apply {
+            put("version", 1)
+            put("exported_at", System.currentTimeMillis())
+
+            val favArray = JSONArray()
+            getFavoriteIds().sorted().forEach { favArray.put(it) }
+            put("favorites", favArray)
+
+            val customArray = JSONArray()
+            getCustomQuotes().forEach { q ->
+                customArray.put(
+                    JSONObject().apply {
+                        put("id", q.id)
+                        put("text", q.text)
+                        put("author", q.author)
+                    }
+                )
+            }
+            put("custom_quotes", customArray)
+        }
+        return root.toString(2)
+    }
+
+    /**
+     * Khôi phục từ file JSON sao lưu (gộp không trùng lặp).
+     * Trả về Pair(số câu tự thêm mới, số mục yêu thích mới).
+     */
+    fun importBackupJson(jsonContent: String): Pair<Int, Int> {
+        val root = JSONObject(jsonContent)
+
+        val currentCustom = getCustomQuotes()
+        val existingIds = currentCustom.map { it.id }.toMutableSet()
+        val existingKeys = currentCustom.map { "${it.text.trim()}|${it.author.trim()}" }.toMutableSet()
+        var addedCustom = 0
+
+        val customArray = root.optJSONArray("custom_quotes")
+        if (customArray != null) {
+            for (i in 0 until customArray.length()) {
+                val obj = customArray.optJSONObject(i) ?: continue
+                val text = obj.optString("text", "").trim()
+                if (text.isEmpty()) continue
+                val author = obj.optString("author", "Bản thân").trim().ifEmpty { "Bản thân" }
+                val rawId = obj.optString("id", "").trim()
+                val key = "$text|$author"
+                if (key in existingKeys) continue
+
+                val id = if (rawId.isNotEmpty() && rawId !in existingIds) {
+                    rawId
+                } else {
+                    "custom_${System.currentTimeMillis()}_$i"
+                }
+                existingIds.add(id)
+                existingKeys.add(key)
+                currentCustom.add(
+                    0,
+                    Quote(
+                        id = id,
+                        text = text,
+                        author = author,
+                        category = "custom",
+                        isCustom = true
+                    )
+                )
+                addedCustom++
+            }
+            saveCustomQuotes(currentCustom)
+        }
+
+        val favs = getFavoriteIds()
+        var addedFav = 0
+        val favArray = root.optJSONArray("favorites")
+        if (favArray != null) {
+            val validIds = getAllQuotes().map { it.id }.toSet()
+            for (i in 0 until favArray.length()) {
+                val id = favArray.optString(i, "").trim()
+                if (id.isNotEmpty() && id in validIds && favs.add(id)) {
+                    addedFav++
+                }
+            }
+            prefs.edit().putStringSet(KEY_FAVORITES, favs).apply()
+        }
+
+        return Pair(addedCustom, addedFav)
     }
 
     // Bộ lọc chủ đề
@@ -173,7 +358,7 @@ class QuoteRepository(private val context: Context) {
         prefs.edit().putStringSet(KEY_ENABLED_CATEGORIES, categories).apply()
     }
 
-    // Cài đặt Widget cá nhân (Ảnh & Chữ ghim)
+    // Cài đặt Widget cá nhân (Ảnh, Chữ ghim & Tần suất đổi câu)
     fun isPinnedMode(): Boolean = prefs.getBoolean(KEY_IS_PINNED, false)
     fun getPinnedText(): String = prefs.getString(KEY_PINNED_TEXT, "") ?: ""
     fun setPinnedConfig(isPinned: Boolean, text: String) {
@@ -192,6 +377,29 @@ class QuoteRepository(private val context: Context) {
             .putString(KEY_IMAGE_PATH, path)
             .putString(KEY_IMAGE_MODE, mode)
             .putInt(KEY_OVERLAY_ALPHA, overlayAlpha)
+            .apply()
+    }
+
+    fun getRefreshIntervalMinutes(): Int {
+        val value = prefs.getInt(KEY_REFRESH_INTERVAL_MINUTES, 60)
+        return if (value in ALLOWED_REFRESH_MINUTES) value else 60
+    }
+
+    fun setRefreshIntervalMinutes(minutes: Int) {
+        val safe = if (minutes in ALLOWED_REFRESH_MINUTES) minutes else 60
+        prefs.edit().putInt(KEY_REFRESH_INTERVAL_MINUTES, safe).apply()
+    }
+
+    // Cài đặt thông báo buổi sáng
+    fun isDailyNotifEnabled(): Boolean = prefs.getBoolean(KEY_DAILY_NOTIF_ENABLED, false)
+    fun getDailyNotifHour(): Int = prefs.getInt(KEY_DAILY_NOTIF_HOUR, 7).coerceIn(0, 23)
+    fun getDailyNotifMinute(): Int = prefs.getInt(KEY_DAILY_NOTIF_MINUTE, 0).coerceIn(0, 59)
+
+    fun setDailyNotifConfig(enabled: Boolean, hour: Int, minute: Int) {
+        prefs.edit()
+            .putBoolean(KEY_DAILY_NOTIF_ENABLED, enabled)
+            .putInt(KEY_DAILY_NOTIF_HOUR, hour.coerceIn(0, 23))
+            .putInt(KEY_DAILY_NOTIF_MINUTE, minute.coerceIn(0, 59))
             .apply()
     }
 }

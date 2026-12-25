@@ -26,9 +26,37 @@ class QuoteWidgetWorker(
     companion object {
         private const val WORK_NAME = "hourly_quote_widget_work"
 
+        /**
+         * Lên lịch / cập nhật ngay lập tức theo tần suất người dùng đã chọn.
+         */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<QuoteWidgetWorker>(1, TimeUnit.HOURS)
-                .build()
+            val intervalMinutes = QuoteRepository(context)
+                .getRefreshIntervalMinutes()
+                .coerceAtLeast(15)
+                .toLong()
+            val request = PeriodicWorkRequestBuilder<QuoteWidgetWorker>(
+                intervalMinutes,
+                TimeUnit.MINUTES
+            ).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+        }
+
+        /**
+         * Đảm bảo lịch đã tồn tại khi mở app mà không reset bộ đếm hiện tại.
+         */
+        fun ensureScheduled(context: Context) {
+            val intervalMinutes = QuoteRepository(context)
+                .getRefreshIntervalMinutes()
+                .coerceAtLeast(15)
+                .toLong()
+            val request = PeriodicWorkRequestBuilder<QuoteWidgetWorker>(
+                intervalMinutes,
+                TimeUnit.MINUTES
+            ).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,

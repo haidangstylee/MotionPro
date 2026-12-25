@@ -70,12 +70,23 @@
                 android:ellipsize="end" />
         </LinearLayout>
 
+        <!-- Nút quay lại câu trước (Undo) -->
+        <ImageView
+            android:id="@+id/btnWidgetUndo"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="6dp"
+            android:padding="6dp"
+            android:src="@drawable/ic_undo"
+            android:visibility="gone"
+            android:contentDescription="Quay lại câu trước" />
+
         <!-- Nút chạm đổi câu tức thì -->
         <ImageView
             android:id="@+id/btnWidgetRefresh"
             android:layout_width="32dp"
             android:layout_height="32dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="4dp"
             android:padding="6dp"
             android:src="@android:drawable/ic_menu_rotate"
             android:contentDescription="Đổi câu khác" />
