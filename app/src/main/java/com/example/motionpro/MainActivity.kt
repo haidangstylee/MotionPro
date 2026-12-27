@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
@@ -208,13 +209,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val rootContainer = findViewById<LinearLayout>(R.id.rootContainer)
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
-            )
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        val tabContainer = findViewById<FrameLayout>(R.id.tabContainer)
+        val bottomNavDivider = findViewById<MaterialDivider>(R.id.bottomNavDivider)
 
         repo = QuoteRepository(this)
         bindViews()
@@ -222,9 +218,64 @@ class MainActivity : AppCompatActivity() {
         setupListeners()
         loadInitialState()
 
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime()) && imeInsets.bottom > 0
+
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, 0)
+
+            if (imeVisible) {
+                bottomNav.visibility = View.GONE
+                bottomNavDivider.visibility = View.GONE
+                tabContainer.setPadding(0, 0, 0, imeInsets.bottom)
+                scrollFocusedHomeFieldIntoView()
+            } else {
+                bottomNav.visibility = View.VISIBLE
+                bottomNavDivider.visibility = View.VISIBLE
+                bottomNav.setPadding(0, 0, 0, systemBars.bottom)
+                tabContainer.setPadding(0, 0, 0, 0)
+            }
+            WindowInsetsCompat.CONSUMED
+        }
+
+        // Khi người dùng đổi ô nhập trong lúc bàn phím đang mở, tự cuộn ô đang focus lên rõ
+        listOf(etPinnedText, etCustomQuote, etCustomAuthor).forEach { editText ->
+            editText.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) scrollFocusedHomeFieldIntoView()
+            }
+        }
+
         // Đảm bảo lịch đổi câu tự động & thông báo buổi sáng (nếu đang bật)
         QuoteWidgetWorker.ensureScheduled(this)
         DailyQuoteNotificationWorker.ensureScheduled(this)
+    }
+
+    private fun scrollFocusedHomeFieldIntoView() {
+        if (!::tabHome.isInitialized || tabHome.visibility != View.VISIBLE) return
+        tabHome.postDelayed({
+            val focused = currentFocus ?: return@postDelayed
+            if (tabHome.visibility != View.VISIBLE) return@postDelayed
+            val targetView = (focused.parent?.parent as? View) ?: focused
+            val rect = Rect()
+            targetView.getDrawingRect(rect)
+            try {
+                tabHome.offsetDescendantRectToMyCoords(targetView, rect)
+            } catch (_: IllegalArgumentException) {
+                return@postDelayed
+            }
+            val extraMargin = dpToPx(20)
+            val visibleBottom = tabHome.scrollY + tabHome.height
+            val visibleTop = tabHome.scrollY
+            when {
+                rect.bottom + extraMargin > visibleBottom -> {
+                    tabHome.smoothScrollTo(0, (rect.bottom + extraMargin - tabHome.height).coerceAtLeast(0))
+                }
+                rect.top - extraMargin < visibleTop -> {
+                    tabHome.smoothScrollTo(0, (rect.top - extraMargin).coerceAtLeast(0))
+                }
+            }
+        }, 120)
     }
 
     override fun onResume() {

@@ -9,6 +9,7 @@
 
     <!-- Nội dung 2 tab -->
     <FrameLayout
+        android:id="@+id/tabContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -464,7 +465,9 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:inputType="textMultiLine|textCapSentences"
-                                android:maxLines="3" />
+                                android:maxLines="3"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textColorHint="?attr/colorOnSurfaceVariant" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.button.MaterialButton
@@ -569,7 +572,9 @@
                                 android:gravity="top"
                                 android:inputType="textMultiLine|textCapSentences"
                                 android:maxLines="4"
-                                android:minLines="2" />
+                                android:minLines="2"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textColorHint="?attr/colorOnSurfaceVariant" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
@@ -588,7 +593,9 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:inputType="textPersonName|textCapWords"
-                                android:maxLines="1" />
+                                android:maxLines="1"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textColorHint="?attr/colorOnSurfaceVariant" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.button.MaterialButton
@@ -822,7 +829,9 @@
                         android:layout_height="wrap_content"
                         android:imeOptions="actionSearch"
                         android:inputType="text"
-                        android:maxLines="1" />
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <HorizontalScrollView
@@ -926,6 +935,7 @@
     </FrameLayout>
 
     <com.google.android.material.divider.MaterialDivider
+        android:id="@+id/bottomNavDivider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
