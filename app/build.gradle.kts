@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.motionpro"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "2.4"
+        versionCode = 10
+        versionName = "2.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

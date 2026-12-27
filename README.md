@@ -4,7 +4,7 @@
 
 - **Package ID:** `com.example.motionpro`
 - **Tên hiển thị:** `Motion Pro` (cấu hình trong `app/src/main/res/values/strings.xml`)
-- **Phiên bản:** `2.4` (`versionCode = 9`)
+- **Phiên bản:** `2.5` (`versionCode = 10`)
 
 ---
 
