@@ -228,6 +228,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Nếu đã quá hạn tự đổi câu (do máy tối ưu pin), tự cập nhật luôn khi mở app
+        if (repo.tryAutoRefresh()) {
+            QuoteWidgetProvider.updateAllWidgets(this)
+            QuoteWidgetWorker.scheduleNextAlarmFromPrefs(this)
+        }
         // Đồng bộ lại khi người dùng quay về app sau khi đổi câu trên Widget
         displayQuote(repo.getCurrentQuote())
         updateCounts()
@@ -350,6 +355,8 @@ class MainActivity : AppCompatActivity() {
         // TAB 1: Thẻ câu nói hôm nay
         btnNextQuote.setOnClickListener {
             val next = repo.pickNextRandomQuote()
+            repo.setLastAutoRefreshAt(System.currentTimeMillis())
+            QuoteWidgetWorker.scheduleNextAlarmFromPrefs(this)
             displayQuote(next)
             QuoteWidgetProvider.updateAllWidgets(this)
         }

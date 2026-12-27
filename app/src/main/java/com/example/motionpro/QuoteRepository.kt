@@ -23,6 +23,7 @@ class QuoteRepository(private val context: Context) {
         const val KEY_IMAGE_MODE = "widget_image_mode" // "none", "background", "thumbnail"
         const val KEY_OVERLAY_ALPHA = "widget_overlay_alpha" // 0 -> 220 (độ tối lớp phủ)
         const val KEY_REFRESH_INTERVAL_MINUTES = "widget_refresh_interval_minutes"
+        const val KEY_LAST_AUTO_REFRESH_AT = "widget_last_auto_refresh_at"
 
         // Cài đặt thông báo mỗi sáng
         const val KEY_DAILY_NOTIF_ENABLED = "daily_notif_enabled"
@@ -388,7 +389,37 @@ class QuoteRepository(private val context: Context) {
 
     fun setRefreshIntervalMinutes(minutes: Int) {
         val safe = if (minutes in ALLOWED_REFRESH_MINUTES) minutes else 60
-        prefs.edit().putInt(KEY_REFRESH_INTERVAL_MINUTES, safe).apply()
+        prefs.edit().putInt(KEY_REFRESH_INTERVAL_MINUTES, safe).commit()
+    }
+
+    fun getLastAutoRefreshAt(): Long = prefs.getLong(KEY_LAST_AUTO_REFRESH_AT, 0L)
+
+    fun setLastAutoRefreshAt(timestampMillis: Long) {
+        prefs.edit().putLong(KEY_LAST_AUTO_REFRESH_AT, timestampMillis).commit()
+    }
+
+    /**
+     * Kiểm tra đã đến hạn tự đổi câu chưa (chịu sai số 60s cho AlarmManager/JobScheduler).
+     * Trả về true nếu đã đổi câu mới (tránh đổi trùng khi cả AlarmManager & WorkManager cùng chạy).
+     */
+    @Synchronized
+    fun tryAutoRefresh(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        if (isPinnedMode()) return false
+
+        val last = getLastAutoRefreshAt()
+        if (last <= 0L) {
+            setLastAutoRefreshAt(nowMillis)
+            return false
+        }
+
+        val intervalMillis = getRefreshIntervalMinutes().toLong() * 60_000L
+        val toleranceMillis = 60_000L
+        if (nowMillis - last >= intervalMillis - toleranceMillis) {
+            pickNextRandomQuote()
+            setLastAutoRefreshAt(nowMillis)
+            return true
+        }
+        return false
     }
 
     // Cài đặt thông báo buổi sáng

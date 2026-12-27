@@ -4,7 +4,7 @@
 
 - **Package ID:** `com.example.motionpro`
 - **Tên hiển thị:** `Motion Pro` (cấu hình trong `app/src/main/res/values/strings.xml`)
-- **Phiên bản:** `2.2` (`versionCode = 7`)
+- **Phiên bản:** `2.3` (`versionCode = 8`)
 
 ---
 
@@ -16,7 +16,7 @@
    - Khung **xem trước trực tiếp** giao diện Widget ngay trong app.
    - **Ảnh cá nhân:** Chọn ảnh bằng **Android Photo Picker** (không xin quyền bộ nhớ), tự xoay theo EXIF, thu nhỏ tối đa `720px` và nén JPEG (`82%`) vào `filesDir/widget_image.jpg`.
    - **Chế độ hiển thị ảnh:** **Không dùng ảnh**, **Ảnh nền** (kèm thanh trượt `SeekBar` chỉnh độ tối lớp phủ `0–220`), hoặc **Ảnh thu nhỏ (Thumbnail)**, kèm nút **Xóa ảnh**.
-   - **Tần suất tự động đổi câu:** **30 phút**, **1 giờ** (mặc định), **3 giờ**, hoặc **Mỗi ngày (24h)** — áp dụng ngay bằng `ExistingPeriodicWorkPolicy.UPDATE`.
+   - **Tần suất tự động đổi câu:** **30 phút**, **1 giờ** (mặc định), **3 giờ**, hoặc **Mỗi ngày (24h)** — kết hợp `AlarmManager` (`setAndAllowWhileIdle`) + `WorkManager` (`CANCEL_AND_REENQUEUE`) để chạy đúng hẹn và tự khôi phục sau khi khởi động lại máy.
    - **Ghim chữ cố định:** Công tắc bật/tắt và ô nhập nội dung muốn ghim lên Widget (tạm dừng tự đổi câu và ẩn nút đổi câu).
 3. **Yêu thích & Câu tự thêm:** Hộp thoại xem danh sách yêu thích, thêm câu mới (nội dung + tác giả tùy chọn, có lưu ngày tạo `created_at`) và quản lý/xóa câu tự thêm.
 4. **Bộ lọc chủ đề:** Nhóm `Chip` bật/tắt **7 chủ đề** (`ca_dao`, `ky_luat`, `khac_ky`, `hoc_tap`, `ban_linh`, `english`, `custom`). Luôn giữ tối thiểu 1 chủ đề được bật.

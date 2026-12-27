@@ -19,6 +19,8 @@ class QuoteWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        val repo = QuoteRepository(context)
+        repo.tryAutoRefresh()
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
@@ -37,12 +39,34 @@ class QuoteWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH_QUOTE) {
-            val repo = QuoteRepository(context)
-            if (!repo.isPinnedMode()) {
-                repo.pickNextRandomQuote()
+        when (intent.action) {
+            ACTION_REFRESH_QUOTE -> {
+                val repo = QuoteRepository(context)
+                if (!repo.isPinnedMode()) {
+                    repo.pickNextRandomQuote()
+                    repo.setLastAutoRefreshAt(System.currentTimeMillis())
+                }
+                QuoteWidgetWorker.scheduleNextAlarmFromPrefs(context)
+                updateAllWidgets(context)
             }
-            updateAllWidgets(context)
+
+            QuoteWidgetWorker.ACTION_AUTO_REFRESH -> {
+                val repo = QuoteRepository(context)
+                if (repo.tryAutoRefresh()) {
+                    updateAllWidgets(context)
+                }
+                // Luôn hẹn tiếp lần báo tiếp theo
+                QuoteWidgetWorker.scheduleNextAlarmFromPrefs(context)
+            }
+
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                val repo = QuoteRepository(context)
+                repo.tryAutoRefresh()
+                QuoteWidgetWorker.ensureScheduled(context)
+                DailyQuoteNotificationWorker.ensureScheduled(context)
+                updateAllWidgets(context)
+            }
         }
     }
 
