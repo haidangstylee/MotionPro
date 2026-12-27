@@ -139,11 +139,12 @@ class MainActivity : AppCompatActivity() {
         "custom" to "Câu tự thêm"
     )
 
-    private val frequencyChipToMinutes = mapOf(
-        R.id.chipFreq30m to 30,
-        R.id.chipFreq1h to 60,
-        R.id.chipFreq3h to 180,
-        R.id.chipFreq24h to 1440
+    private val frequencyChipToSeconds = mapOf(
+        R.id.chipFreq10s to 10,
+        R.id.chipFreq30m to 1800,
+        R.id.chipFreq1h to 3600,
+        R.id.chipFreq3h to 10800,
+        R.id.chipFreq24h to 86400
     )
 
     // Photo Picker chọn ảnh Widget (không xin quyền bộ nhớ)
@@ -421,15 +422,16 @@ class MainActivity : AppCompatActivity() {
         chipGroupFrequency.setOnCheckedStateChangeListener { _, checkedIds ->
             if (isUpdatingUi) return@setOnCheckedStateChangeListener
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
-            val minutes = frequencyChipToMinutes[checkedId] ?: return@setOnCheckedStateChangeListener
-            repo.setRefreshIntervalMinutes(minutes)
+            val seconds = frequencyChipToSeconds[checkedId] ?: return@setOnCheckedStateChangeListener
+            repo.setRefreshIntervalSeconds(seconds)
             QuoteWidgetWorker.schedule(this)
-            val label = when (minutes) {
-                30 -> "30 phút"
-                60 -> "1 giờ"
-                180 -> "3 giờ"
-                1440 -> "mỗi ngày (24 giờ)"
-                else -> "$minutes phút"
+            val label = when (seconds) {
+                10 -> "10 giây"
+                1800 -> "30 phút"
+                3600 -> "1 giờ"
+                10800 -> "3 giờ"
+                86400 -> "mỗi ngày (24 giờ)"
+                else -> "${seconds / 60} phút"
             }
             Toast.makeText(
                 this,
@@ -621,9 +623,9 @@ class MainActivity : AppCompatActivity() {
             chip.isChecked = key in enabled
         }
 
-        val intervalMinutes = repo.getRefreshIntervalMinutes()
-        val freqChipId = frequencyChipToMinutes.entries
-            .find { it.value == intervalMinutes }?.key ?: R.id.chipFreq1h
+        val intervalSeconds = repo.getRefreshIntervalSeconds()
+        val freqChipId = frequencyChipToSeconds.entries
+            .find { it.value == intervalSeconds }?.key ?: R.id.chipFreq1h
         chipGroupFrequency.check(freqChipId)
 
         switchPinned.isChecked = repo.isPinnedMode()

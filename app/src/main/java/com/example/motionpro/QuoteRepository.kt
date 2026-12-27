@@ -23,6 +23,7 @@ class QuoteRepository(private val context: Context) {
         const val KEY_IMAGE_MODE = "widget_image_mode" // "none", "background", "thumbnail"
         const val KEY_OVERLAY_ALPHA = "widget_overlay_alpha" // 0 -> 220 (độ tối lớp phủ)
         const val KEY_REFRESH_INTERVAL_MINUTES = "widget_refresh_interval_minutes"
+        const val KEY_REFRESH_INTERVAL_SECONDS = "widget_refresh_interval_seconds"
         const val KEY_LAST_AUTO_REFRESH_AT = "widget_last_auto_refresh_at"
 
         // Cài đặt thông báo mỗi sáng
@@ -31,7 +32,7 @@ class QuoteRepository(private val context: Context) {
         const val KEY_DAILY_NOTIF_MINUTE = "daily_notif_minute"
         const val KEY_LIBRARY_SORT_MODE = "library_sort_mode" // "newest", "oldest", "alpha_asc", "alpha_desc"
 
-        val ALLOWED_REFRESH_MINUTES = setOf(30, 60, 180, 1440)
+        val ALLOWED_REFRESH_SECONDS = setOf(10, 1800, 3600, 10800, 86400)
         val DEFAULT_CATEGORIES = setOf("ca_dao", "ky_luat", "khac_ky", "hoc_tap", "ban_linh", "english", "custom")
     }
 
@@ -382,14 +383,22 @@ class QuoteRepository(private val context: Context) {
             .apply()
     }
 
-    fun getRefreshIntervalMinutes(): Int {
-        val value = prefs.getInt(KEY_REFRESH_INTERVAL_MINUTES, 60)
-        return if (value in ALLOWED_REFRESH_MINUTES) value else 60
+    fun getRefreshIntervalSeconds(): Int {
+        if (prefs.contains(KEY_REFRESH_INTERVAL_SECONDS)) {
+            val seconds = prefs.getInt(KEY_REFRESH_INTERVAL_SECONDS, 3600)
+            if (seconds in ALLOWED_REFRESH_SECONDS) return seconds
+        }
+        val legacyMinutes = prefs.getInt(KEY_REFRESH_INTERVAL_MINUTES, 60)
+        val converted = legacyMinutes * 60
+        return if (converted in ALLOWED_REFRESH_SECONDS) converted else 3600
     }
 
-    fun setRefreshIntervalMinutes(minutes: Int) {
-        val safe = if (minutes in ALLOWED_REFRESH_MINUTES) minutes else 60
-        prefs.edit().putInt(KEY_REFRESH_INTERVAL_MINUTES, safe).commit()
+    fun setRefreshIntervalSeconds(seconds: Int) {
+        val safe = if (seconds in ALLOWED_REFRESH_SECONDS) seconds else 3600
+        prefs.edit()
+            .putInt(KEY_REFRESH_INTERVAL_SECONDS, safe)
+            .putInt(KEY_REFRESH_INTERVAL_MINUTES, (safe / 60).coerceAtLeast(1))
+            .commit()
     }
 
     fun getLastAutoRefreshAt(): Long = prefs.getLong(KEY_LAST_AUTO_REFRESH_AT, 0L)
@@ -399,8 +408,8 @@ class QuoteRepository(private val context: Context) {
     }
 
     /**
-     * Kiểm tra đã đến hạn tự đổi câu chưa (chịu sai số 60s cho AlarmManager/JobScheduler).
-     * Trả về true nếu đã đổi câu mới (tránh đổi trùng khi cả AlarmManager & WorkManager cùng chạy).
+     * Kiểm tra đã đến hạn tự đổi câu chưa.
+     * Chịu sai số 1s cho chế độ nhanh (<2 phút) và 60s cho chu kỳ dài (30p+).
      */
     @Synchronized
     fun tryAutoRefresh(nowMillis: Long = System.currentTimeMillis()): Boolean {
@@ -412,8 +421,8 @@ class QuoteRepository(private val context: Context) {
             return false
         }
 
-        val intervalMillis = getRefreshIntervalMinutes().toLong() * 60_000L
-        val toleranceMillis = 60_000L
+        val intervalMillis = getRefreshIntervalSeconds().toLong() * 1_000L
+        val toleranceMillis = if (intervalMillis < 120_000L) 1_000L else 60_000L
         if (nowMillis - last >= intervalMillis - toleranceMillis) {
             pickNextRandomQuote()
             setLastAutoRefreshAt(nowMillis)

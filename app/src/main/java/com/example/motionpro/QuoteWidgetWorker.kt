@@ -4,6 +4,9 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -21,7 +24,7 @@ class QuoteWidgetWorker(
         if (repo.tryAutoRefresh()) {
             QuoteWidgetProvider.updateAllWidgets(context)
         }
-        // Đảm bảo AlarmManager luôn được hẹn lại cho lần tiếp theo
+        ensureFastTickerIfNeeded(context)
         scheduleNextAlarmFromPrefs(context)
         return Result.success()
     }
@@ -31,26 +34,39 @@ class QuoteWidgetWorker(
         private const val ALARM_REQUEST_CODE = 3001
         const val ACTION_AUTO_REFRESH = "com.example.motionpro.ACTION_AUTO_REFRESH_QUOTE"
 
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private var fastTickerRunnable: Runnable? = null
+
         /**
-         * Lên lịch mới ngay lập tức khi người dùng đổi tần suất (30p / 1h / 3h / 24h).
-         * Kết hợp AlarmManager (chạy ổn định hơn trong Doze) + WorkManager dự phòng.
+         * Lên lịch mới ngay lập tức khi người dùng đổi tần suất (10s / 30p / 1h / 3h / 24h).
+         * - Với chu kỳ nhanh (10s): dùng Handler ticker trong process + AlarmManager (exact nếu được phép) + WorkManager 15p dự phòng.
+         * - Với chu kỳ dài (30p+): dùng AlarmManager (setAndAllowWhileIdle) + WorkManager CANCEL_AND_REENQUEUE.
          */
         fun schedule(context: Context) {
             val appContext = context.applicationContext
             val repo = QuoteRepository(appContext)
-            val intervalMinutes = repo.getRefreshIntervalMinutes().coerceAtLeast(15).toLong()
+            val intervalSeconds = repo.getRefreshIntervalSeconds().toLong()
+            val intervalMillis = intervalSeconds * 1_000L
             val now = System.currentTimeMillis()
             repo.setLastAutoRefreshAt(now)
 
-            // 1. Hẹn AlarmManager chạy sau đúng intervalMinutes
-            scheduleAlarmAt(appContext, now + intervalMinutes * 60_000L)
+            // 1. Hẹn AlarmManager
+            scheduleAlarmAt(appContext, now + intervalMillis, isFastMode = intervalSeconds < 60L)
 
-            // 2. Xóa lịch WorkManager cũ và đặt lịch dự phòng mới (tránh bug giữ lịch cũ của UPDATE)
+            // 2. Bật/tắt fast ticker cho chế độ 10 giây
+            if (intervalSeconds < 60L) {
+                startFastTicker(appContext, intervalMillis)
+            } else {
+                stopFastTicker()
+            }
+
+            // 3. WorkManager dự phòng (tối thiểu 15 phút theo giới hạn Android)
+            val workMinutes = (intervalSeconds / 60L).coerceAtLeast(15L)
             val request = PeriodicWorkRequestBuilder<QuoteWidgetWorker>(
-                intervalMinutes,
+                workMinutes,
                 TimeUnit.MINUTES
             )
-                .setInitialDelay(intervalMinutes, TimeUnit.MINUTES)
+                .setInitialDelay(workMinutes, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
                 WORK_NAME,
@@ -60,28 +76,27 @@ class QuoteWidgetWorker(
         }
 
         /**
-         * Đảm bảo cả AlarmManager và WorkManager đang hoạt động mà không reset bộ đếm hiện tại.
+         * Đảm bảo lịch hoạt động mà không reset bộ đếm hiện tại.
          */
         fun ensureScheduled(context: Context) {
             val appContext = context.applicationContext
             val repo = QuoteRepository(appContext)
-            val intervalMinutes = repo.getRefreshIntervalMinutes().coerceAtLeast(15).toLong()
-            val intervalMillis = intervalMinutes * 60_000L
+            val intervalSeconds = repo.getRefreshIntervalSeconds().toLong()
             val now = System.currentTimeMillis()
 
-            val last = repo.getLastAutoRefreshAt()
-            if (last <= 0L) {
+            if (repo.getLastAutoRefreshAt() <= 0L) {
                 repo.setLastAutoRefreshAt(now)
             }
 
-            // Hẹn lại AlarmManager cho mốc tiếp theo
+            ensureFastTickerIfNeeded(appContext)
             scheduleNextAlarmFromPrefs(appContext)
 
-            // Giữ lịch dự phòng WorkManager (tính delay phần còn lại để tránh chạy ngay lập tức)
-            val remainingMillis = ((repo.getLastAutoRefreshAt() + intervalMillis) - now)
-                .coerceIn(60_000L, intervalMillis)
+            val workMinutes = (intervalSeconds / 60L).coerceAtLeast(15L)
+            val workIntervalMillis = workMinutes * 60_000L
+            val remainingMillis = ((repo.getLastAutoRefreshAt() + workIntervalMillis) - now)
+                .coerceIn(60_000L, workIntervalMillis)
             val request = PeriodicWorkRequestBuilder<QuoteWidgetWorker>(
-                intervalMinutes,
+                workMinutes,
                 TimeUnit.MINUTES
             )
                 .setInitialDelay(remainingMillis, TimeUnit.MILLISECONDS)
@@ -93,23 +108,76 @@ class QuoteWidgetWorker(
             )
         }
 
+        fun ensureFastTickerIfNeeded(context: Context) {
+            val appContext = context.applicationContext
+            val intervalSeconds = QuoteRepository(appContext).getRefreshIntervalSeconds().toLong()
+            if (intervalSeconds < 60L) {
+                startFastTicker(appContext, intervalSeconds * 1_000L)
+            } else {
+                stopFastTicker()
+            }
+        }
+
+        private fun startFastTicker(appContext: Context, intervalMillis: Long) {
+            stopFastTicker()
+            val runnable = object : Runnable {
+                override fun run() {
+                    val repo = QuoteRepository(appContext)
+                    val currentIntervalMillis = repo.getRefreshIntervalSeconds().toLong() * 1_000L
+                    if (currentIntervalMillis >= 60_000L) {
+                        stopFastTicker()
+                        return
+                    }
+                    if (repo.tryAutoRefresh()) {
+                        QuoteWidgetProvider.updateAllWidgets(appContext)
+                    }
+                    mainHandler.postDelayed(this, currentIntervalMillis)
+                }
+            }
+            fastTickerRunnable = runnable
+            mainHandler.postDelayed(runnable, intervalMillis)
+        }
+
+        fun stopFastTicker() {
+            fastTickerRunnable?.let { mainHandler.removeCallbacks(it) }
+            fastTickerRunnable = null
+        }
+
         /**
          * Tính thời điểm chạy Alarm tiếp theo dựa trên lastAutoRefreshAt và tần suất đã lưu.
          */
         fun scheduleNextAlarmFromPrefs(context: Context) {
             val appContext = context.applicationContext
             val repo = QuoteRepository(appContext)
-            val intervalMillis = repo.getRefreshIntervalMinutes().coerceAtLeast(15).toLong() * 60_000L
+            val intervalSeconds = repo.getRefreshIntervalSeconds().toLong()
+            val intervalMillis = intervalSeconds * 1_000L
+            val isFast = intervalSeconds < 60L
+            val minDelayMillis = if (isFast) intervalMillis else 60_000L
             val now = System.currentTimeMillis()
             val last = repo.getLastAutoRefreshAt().let { if (it <= 0L) now else it }
-            val nextTriggerAt = (last + intervalMillis).coerceAtLeast(now + 60_000L)
-            scheduleAlarmAt(appContext, nextTriggerAt)
+            val nextTriggerAt = (last + intervalMillis).coerceAtLeast(now + minDelayMillis)
+            scheduleAlarmAt(appContext, nextTriggerAt, isFastMode = isFast)
         }
 
-        private fun scheduleAlarmAt(context: Context, triggerAtMillis: Long) {
+        private fun scheduleAlarmAt(context: Context, triggerAtMillis: Long, isFastMode: Boolean) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val pendingIntent = getAlarmPendingIntent(context)
             try {
+                if (isFastMode) {
+                    val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        alarmManager.canScheduleExactAlarms()
+                    } else {
+                        true
+                    }
+                    if (canExact) {
+                        alarmManager.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            triggerAtMillis,
+                            pendingIntent
+                        )
+                        return
+                    }
+                }
                 alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,
@@ -125,6 +193,7 @@ class QuoteWidgetWorker(
         }
 
         fun cancel(context: Context) {
+            stopFastTicker()
             val appContext = context.applicationContext
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             alarmManager?.cancel(getAlarmPendingIntent(appContext))
